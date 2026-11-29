@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The terms, defined · Nile Hagen</title>
+<meta name="description" content="Each technical word on this page is defined here once, in the order it appears. The definitions describe what the code does. Where a word names a control, the entry says what the control stops. A reviewer who skipped the sections above can start here.">
+<link rel="canonical" href="https://nilehagen-security-oryzo.vercel.app/terms/">
+<meta name="theme-color" content="#00090c">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The terms, defined · Nile Hagen">
+<meta property="og:description" content="Each technical word on this page is defined here once, in the order it appears. The definitions describe what the code does. Where a word names a control, the entry says what the control stops. A reviewer who skipped the sections above can start here.">
+<meta property="og:image" content="https://nilehagen-security-oryzo.vercel.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://nilehagen-security-oryzo.vercel.app/og.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/schibsted-grotesk-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/site.css">
+<script src="/js/terms.js" type="module" defer></script>
+</head>
+<body class="doc doc-terms">
+<a class="skip" href="#main">Skip to the gate</a>
+<header class="doc-bar"><a class="btn" href="/">Back to the Gate</a></header>
+<main id="main">
+<div class="doc-grid">
+<nav class="doc-index" aria-label="The terms, defined"><ol>
+<li><a href="#agent">Agent</a></li>
+<li><a href="#policy">Policy</a></li>
+<li><a href="#allow-refuse-hold">Allow, refuse, hold</a></li>
+<li><a href="#default-deny">Default deny</a></li>
+<li><a href="#hash">Hash</a></li>
+<li><a href="#digital-signature">Digital signature</a></li>
+<li><a href="#grounding-guard">Grounding guard</a></li>
+<li><a href="#redaction">Redaction</a></li>
+<li><a href="#human-review">Human review</a></li>
+<li><a href="#tool-call">Tool call</a></li>
+<li><a href="#work-order">Work order</a></li>
+<li><a href="#hash-chain">Hash chain</a></li>
+<li><a href="#verify-offline">Verify offline</a></li>
+<li><a href="#conformance-vectors">Conformance vectors</a></li>
+<li><a href="#row-level-security">Row-level security</a></li>
+<li><a href="#browser-key">Browser key</a></li>
+<li><a href="#fail-closed">Fail closed</a></li>
+<li><a href="#dependency-update">Dependency update</a></li>
+<li><a href="#preview">Preview</a></li>
+</ol></nav>
+<div class="doc-text">
+<h1 id="the-terms-defined">The terms, defined</h1>
+<p class="doc-date">Last updated 29 November 2026.</p>
+<p class="doc-lede">Each technical word on this page is defined here once, in the order it appears. The definitions describe what the code does. Where a word names a control, the entry says what the control stops. A reviewer who skipped the sections above can start here.</p>
+<div class="term-tabs" data-term-tabs role="group" aria-label="Filter the terms" hidden><button type="button" data-g="All" aria-pressed="true">All</button><button type="button" data-g="Controls" aria-pressed="false">Controls</button><button type="button" data-g="Records" aria-pressed="false">Records</button><button type="button" data-g="Data" aria-pressed="false">Data</button></div>
+<section class="term" data-group="Controls"><h3 id="agent">Agent</h3><p>An AI model given tools it can use without a person typing each command, such as reading a table or merging code. The risk an agent carries is the reach of its tools, so every control on this page sits on the tools.</p></section>
+<section class="term" data-group="Controls"><h3 id="policy">Policy</h3><p>The written rules that answer an agent’s request. The rules are data the code reads, so the rules a reviewer reads are the rules the code obeys.</p></section>
+<section class="term" data-group="Controls"><h3 id="allow-refuse-hold">Allow, refuse, hold</h3><p>The three answers a policy gives. Allowed work runs and is recorded. Refused work stops, and the record names the rule that stopped it. Held work waits for a named person, whose answer is signed as an entry of its own.</p></section>
+<section class="term" data-group="Controls"><h3 id="default-deny">Default deny</h3><p>The answer when no rule matches. A request the rules never anticipated is refused, so a gap in the policy can only stop work.</p></section>
+<section class="term" data-group="Records"><h3 id="hash">Hash</h3><p>A fixed-length fingerprint of a piece of data; this page uses SHA-256. Changing one character changes the fingerprint completely, so a stored hash shows whether the data was altered.</p></section>
+<section class="term" data-group="Records"><h3 id="digital-signature">Digital signature</h3><p>A mark only the holder of a private key can make, which anyone with the matching public key can check. This page signs with Ed25519, and with ECDSA P-256 in browsers that lack it.</p></section>
+<section class="term" data-group="Controls"><h3 id="grounding-guard">Grounding guard</h3><p>A check that runs after the AI writes and before anyone reads the result. A quote, date or figure the source document does not contain is removed or blanked.</p></section>
+<section class="term" data-group="Controls"><h3 id="redaction">Redaction</h3><p>Replacing personal data, such as a Social Security or card number, with a marker before text leaves for an AI provider. The provider never receives what was replaced.</p></section>
+<section class="term" data-group="Controls"><h3 id="human-review">Human review</h3><p>A person approving an AI action before it takes effect. The approval carries the person’s name and a time, and it sits in the same record as the request it answers.</p></section>
+<section class="term" data-group="Controls"><h3 id="tool-call">Tool call</h3><p>One request from an agent to use one of its tools, such as a database query or a payment. A permission gateway sees each call before the tool does.</p></section>
+<section class="term" data-group="Controls"><h3 id="work-order">Work order</h3><p>A unit of agent work with a stated cost and time limit. The limits decide whether the order runs alone or waits for a person.</p></section>
+<section class="term" data-group="Records"><h3 id="hash-chain">Hash chain</h3><p>A record in which each entry carries the hash of the entry before it. An edited entry no longer matches its own hash, and the check names that entry.</p></section>
+<section class="term" data-group="Records"><h3 id="verify-offline">Verify offline</h3><p>Checking a record with nothing but the record and its public key. No account, no network and no trust in the person who produced it are needed.</p></section>
+<section class="term" data-group="Records"><h3 id="conformance-vectors">Conformance vectors</h3><p>Fixed inputs published with the exact outputs a correct implementation must produce. Every copy of the signing code has to reproduce them byte for byte.</p></section>
+<section class="term" data-group="Data"><h3 id="row-level-security">Row-level security</h3><p>A database rule that decides, row by row, which records a signed-in user may read or change. Without it, the browser key every web page carries can read the whole table.</p></section>
+<section class="term" data-group="Records"><h3 id="browser-key">Browser key</h3><p>The database key a website’s own code carries, readable by anyone who opens the page; Supabase calls it the anon or publishable key. It is safe only while row-level security limits what it reaches.</p></section>
+<section class="term" data-group="Controls"><h3 id="fail-closed">Fail closed</h3><p>A check that cannot run counts as failed. A scanner that times out stops the release until a person looks.</p></section>
+<section class="term" data-group="Data"><h3 id="dependency-update">Dependency update</h3><p>A new version of a library the code relies on, recorded in the lockfile that pins every version. Security fixes arrive this way, announced in a public advisory.</p></section>
+<section class="term" data-group="Data"><h3 id="preview">Preview</h3><p>A private copy of a site built from a proposed change and tested on real hosting before customers see it.</p></section>
+</div>
+</div>
+</main>
+<footer class="footer doc-footer"><p>Nile Hagen, Portland, Oregon. This site sets no cookies and loads no trackers, and its source is public.</p>
+<p class="footer-links"><a href="https://github.com/MeeshaBear1">github.com/MeeshaBear1</a> · <a href="/terms/">The terms, defined</a> · <a href="/privacy/">Privacy</a></p>
+<p>© 2026 Nile Hagen</p></footer>
+</body>
+</html>

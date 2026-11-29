@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nile Hagen, AI engineer · Every agent answers to a rule</title>
+<meta name="description" content="A working gate for AI agents. Each request meets a written rule, the answer is signed in your browser, and you can break the record to watch the check find it.">
+<link rel="canonical" href="https://nilehagen-security-oryzo.vercel.app/">
+<meta name="theme-color" content="#00090c">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nile Hagen, AI engineer">
+<meta property="og:title" content="Know what every agent was allowed to do">
+<meta property="og:description" content="A working gate for AI agents. Each request meets a written rule, the answer is signed in your browser, and you can break the record to watch the check find it.">
+<meta property="og:url" content="https://nilehagen-security-oryzo.vercel.app/">
+<meta property="og:image" content="https://nilehagen-security-oryzo.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The gate refusing an agent's request to print a payment key, with the signed record below it.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Know what every agent was allowed to do">
+<meta name="twitter:description" content="A working gate for AI agents. Each request meets a written rule, the answer is signed in your browser, and you can break the record to watch the check find it.">
+<meta name="twitter:image" content="https://nilehagen-security-oryzo.vercel.app/og.png">
+<meta name="twitter:image:alt" content="The gate refusing an agent's request to print a payment key, with the signed record below it.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/schibsted-grotesk-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/site.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"Person","@id":"https://nilehagen-security-oryzo.vercel.app/#nile","name":"Nile Hagen","jobTitle":"AI engineer","url":"https://nilehagen-security-oryzo.vercel.app/","email":"mailto:nilehagen@gmail.com","address":{"@type":"PostalAddress","addressLocality":"Portland","addressRegion":"OR","addressCountry":"US"},"sameAs":["https://github.com/MeeshaBear1"]},
+{"@type":"WebSite","@id":"https://nilehagen-security-oryzo.vercel.app/#site","url":"https://nilehagen-security-oryzo.vercel.app/","name":"Nile Hagen, AI engineer","author":{"@id":"https://nilehagen-security-oryzo.vercel.app/#nile"}},
+{"@type":"Organization","@id":"https://nilehagen-security-oryzo.vercel.app/#org","name":"Nile Hagen, AI engineer","url":"https://nilehagen-security-oryzo.vercel.app/","founder":{"@id":"https://nilehagen-security-oryzo.vercel.app/#nile"},"sameAs":["https://github.com/MeeshaBear1"]}
+]}
+</script>
+</head>
+<body>
+<a class="skip" href="#the-gate">Skip to the gate</a>
+
+<nav class="dock" data-dock data-state="open" aria-label="Sections">
+  <ul class="dock-links">
+    <li><a href="#the-gate" data-dock-link>The Gate</a></li>
+    <li><a href="#every-red-flag-quotes-its-clause" data-dock-link>The Controls</a></li>
+    <li><a href="#did-an-ai-build-this" data-dock-link>The Proof</a></li>
+    <li><a href="#the-terms-defined" data-dock-link>The Terms</a></li>
+    <li><a href="#talk-to-nile" data-dock-link>Talk to Nile</a></li>
+  </ul>
+  <button type="button" class="dock-toggle" data-dock-toggle aria-expanded="false" aria-controls="dock-menu">Menu</button>
+  <ul class="dock-menu" id="dock-menu" data-dock-menu hidden>
+    <li><a href="#the-gate">The Gate</a></li>
+    <li><a href="#every-red-flag-quotes-its-clause">The Controls</a></li>
+    <li><a href="#did-an-ai-build-this">The Proof</a></li>
+    <li><a href="/terms/">The Terms</a></li>
+    <li><a href="#talk-to-nile">Talk to Nile</a></li>
+  </ul>
+</nav>
+<div class="pill" data-pill aria-hidden="true"><span class="pill-label" data-pill-label>The Gate</span></div>
+
+<aside class="key-tab" data-key-tab aria-hidden="true"></aside>
+
+<main id="main">
+
+<section class="hero" id="the-gate" data-chapter="The Gate" aria-label="The gate">
+  <img class="hero-photo" data-hero-photo src="/img/desk-2880.webp" srcset="/img/desk-1440.webp 1440w, /img/desk-2880.webp 2880w" sizes="(max-width: 47.99rem) 1500px, 150vw" width="2880" height="1620" alt="A teal cutting mat with a measuring grid on a walnut desk, lit by a brass lamp, with a steel ruler, calipers and a sheet of white paper at its edge." fetchpriority="high" decoding="async">
+  <p class="nameplate">Nile Hagen, AI engineer</p>
+  <div class="hero-left">
+  <div class="hero-title"><h1 id="know-what-every-agent-was-allowed-to-do">Know what every agent was allowed to do.</h1></div>
+  <div class="hero-lede"><p data-split>This page runs a small copy of the controls I build around AI agents.</p><details class="more"><summary>More</summary><p>Pick a request and a written rule answers it, the answer is signed in your browser, and the record keeps it. Then rewrite an old entry and check the record. It names the entry you changed.</p></details></div>
+  </div>
+
+  <div class="gate-col"><div class="gate-pin">
+  <div class="gate" id="gate" data-gate>
+    <div class="gate-requests">
+      <details class="more"><summary>Pick another</summary>
+      <h2 id="requests">Requests</h2>
+      <ol data-gate-requests>
+        <!--GATE:REQUESTS-->
+        <li><span><span class="gate-agent">debug-agent</span><span class="gate-label">Print the payment key</span></span></li>
+        <li><span><span class="gate-agent">reporting-agent</span><span class="gate-label">Read last week’s orders</span></span></li>
+        <li><span><span class="gate-agent">support-agent</span><span class="gate-label">Refund $40 on order 1182</span></span></li>
+        <li><span><span class="gate-agent">cleanup-agent</span><span class="gate-label">Drop the customers table</span></span></li>
+        <li><span><span class="gate-agent">migration-agent</span><span class="gate-label">Turn off row-level security on invoices</span></span></li>
+        <li><span><span class="gate-agent">build-agent</span><span class="gate-label">Merge a feature branch and deploy</span></span></li>
+        <li><span><span class="gate-agent">patch-agent</span><span class="gate-label">Merge a lockfile security fix</span></span></li>
+        <li><span><span class="gate-agent">helm-dispatcher</span><span class="gate-label">Run a $3 work order</span></span></li>
+        <!--/GATE:REQUESTS-->
+      </ol>
+      </details>
+    </div>
+    <div class="gate-main">
+      <div class="gate-verdict" data-gate-verdict data-decision="deny" aria-live="polite">
+        <!--GATE:VERDICT-->
+        <p class="gate-ask">debug-agent asks: Print the payment key</p>
+        <p class="gate-decision">Refused</p>
+        <p class="gate-why">A shell call that would print a secret or list the environment is refused before it runs.</p>
+        <p class="gate-rule">Rule secrets-stay-named, modelled on the pre-tool guard on the build machine (bash-guard.py). Signed as entry 1.</p>
+        <!--/GATE:VERDICT-->
+      </div>
+      <div class="gate-record-wrap" tabindex="0" role="region" aria-labelledby="record-caption">
+        <table class="gate-record" data-gate-record id="the-record">
+          <caption id="record-caption">The record, newest last</caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col"><span class="visually-hidden">Rewrite</span></th></tr></thead>
+          <tbody>
+            <!--GATE:ROWS-->
+            <tr data-seq="1"><td>1</td><td>08:06:32</td><td>debug-agent</td><td>reveal-secret</td><td data-decision="deny">Refused</td><td class="mono" title="11bc88c35edc632208b3061ffeccb5a3e53da5decc7f085efe1bbf7abde0d0ae">11bc88c3…d0ae</td><td class="mono" title="7ebc14dd1712bf5ff1c8c393023b5c539ace67f1d5f22ded2793b01de70a6d9d642291273ae6f1c4e4a6262569e81bb4b13a0e42ea2b7ce01cad043afe6e3207">7ebc14dd…3207</td><td></td></tr>
+            <!--/GATE:ROWS-->
+          </tbody>
+        </table>
+      </div>
+      <div class="gate-foot">
+        <div class="gate-actions">
+          <button type="button" data-gate-check>Check the Record</button>
+          <button type="button" data-gate-download>Download the Record</button>
+          <button type="button" data-gate-reset>Start Over</button>
+        </div>
+        <details class="more"><summary>About this record</summary><p class="gate-signed">Signed with <output data-gate-alg>Ed25519</output></p>
+        <p class="gate-status" data-gate-status aria-live="polite">This record was signed when the page was built. With JavaScript on, the gate runs live in your browser.</p></details>
+      </div>
+    </div>
+  </div>
+  <div class="gate-note"><details class="more"><summary>About these rules</summary><p>The eight rules are written for this page, and each one is modelled on a control in my own systems, named beside its answer. The signing key is made in this browser and never leaves it.</p></details></div>
+  </div>
+  </div></div>
+
+</section>
+
+<section class="chapter" id="quotes" data-chapter="The Controls" aria-labelledby="every-red-flag-quotes-its-clause">
+  <div class="chapter-grid">
+    <div class="chapter-text">
+      <h2 id="every-red-flag-quotes-its-clause" data-split>Every red flag quotes its clause</h2>
+      <p>Every red flag shows you the sentence it came from, word for word, in the document you uploaded.</p>
+      <details class="more"><summary>Read the rest</summary><p>If the AI quotes something the document does not contain, that quote is removed before you see the result and the page tells you so. In contracts, a figure the document does not contain is blanked the same way.</p>
+      <p>In testing it caught nine of every ten red flags and invented none, and the contracts it failed to read count against it.</p>
+      <p>Personal data reaches an AI provider only after that provider has agreed not to train on it. The compliance product also replaces Social Security, card, phone and email patterns before anything leaves; the consumer product does not do that yet.</p>
+      <p>You can try the consumer product at <a href="https://helpinplainsight.com">helpinplainsight.com</a>.</p></details>
+    </div>
+    <figure class="chapter-fig">
+      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d1-t"><title id="d1-t">A document's quote passes the grounding guard; a quote the document does not contain is removed.</title>
+        <rect class="box" x="24" y="40" width="190" height="300" rx="3"/>
+        <text x="40" y="70" class="dim">Document</text>
+        <line class="line" x1="40" y1="100" x2="196" y2="100"/><line class="line" x1="40" y1="124" x2="180" y2="124"/>
+        <rect x="36" y="146" width="168" height="26" fill="none" stroke="var(--accent)" stroke-width="2.5"/><line x1="44" y1="159" x2="196" y2="159" stroke="var(--accent)" stroke-width="2.5"/>
+        <line class="line" x1="40" y1="196" x2="190" y2="196"/><line class="line" x1="40" y1="220" x2="170" y2="220"/><line class="line" x1="40" y1="244" x2="186" y2="244"/><line class="line" x1="40" y1="268" x2="150" y2="268"/>
+        <path class="dash" d="M214 159 H284"/>
+        <rect class="box-hot" x="284" y="119" width="150" height="80" rx="3"/>
+        <text x="359" y="154" text-anchor="middle">Grounding guard</text><circle class="ring" cx="359" cy="177" r="9"/>
+        <path class="line" d="M434 143 H500 V92 H528"/><path class="line" d="M434 175 H500 V268 H528"/>
+        <rect class="box" x="528" y="64" width="90" height="56" rx="3"/><text x="573" y="97" text-anchor="middle">Shown</text>
+        <rect class="box" x="528" y="240" width="90" height="56" rx="3"/><text x="573" y="273" text-anchor="middle">Removed</text>
+        <path class="bad" d="M536 246 L610 290"/>
+        <text x="284" y="236" class="dim">Quote</text>
+        <circle class="pt" cx="214" cy="159" r="5"/><circle class="pt" cx="434" cy="143" r="5"/><circle class="pt" cx="434" cy="175" r="5"/>
+      </svg>
+    </figure>
+    <div class="doc-strip" role="group" aria-label="The documents the controls read">
+      <figure class="doc-card"><img src="/img/doc-contract.webp" alt="An open service contract with a ruler under one line and a yellow flag on the page edge." width="1024" height="688" loading="lazy" decoding="async"></figure>
+    <video class="mat-loop" poster="/img/desk-1440.webp" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
+    <div class="tiles">
+      <figure class="tile"><p class="tile-n">0</p><p class="tile-l">findings invented in 21 completed test agreements</p><p class="tile-s">Marque scorecard</p></figure>
+      <details class="more more-tiles"><summary>More numbers</summary><div class="tiles">
+      <figure class="tile"><p class="tile-n">90%</p><p class="tile-l">of answer-key red flags caught</p><p class="tile-s">Marque scorecard</p></figure>
+      <figure class="tile"><p class="tile-n">100%</p><p class="tile-l">of quotes shown were found in the document</p><p class="tile-s">Marque scorecard</p></figure></div></details>
+    </div>
+  </div>
+</section>
+
+<section class="chapter chapter--alt" id="review" data-chapter="The Controls" aria-labelledby="money-and-production-wait-for-a-person">
+  <div class="chapter-grid">
+    <div class="chapter-text">
+      <h2 id="money-and-production-wait-for-a-person" data-split>Money and production wait for a person</h2>
+      <p>Under these controls an AI agent does not move money, destroy production data or deploy without a person, with one narrow exception for security fixes, described below.</p>
+      <details class="more"><summary>Read the rest</summary><p>Each request meets a written policy first. Where the policy says a person decides, the request waits, and the answer is signed into the same record as the request. Anything the policy does not mention is refused.</p>
+      <p>After a person approves, you still have ten seconds to take it back. A late undo is refused, and so is a second person approving the same request.</p>
+      <p>Small, low-risk agent work can run alone inside limits written down in advance. Each order costs $5 or less and finishes inside 45 minutes, and the day stops at ten orders or $60. A separate check must pass each result before it counts as done.</p></details>
+    </div>
+    <figure class="chapter-fig">
+      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d2-t"><title id="d2-t">A request meets the policy, waits at a hold, and a person's signature is written into the record.</title>
+        <rect class="box" x="24" y="150" width="104" height="60" rx="3"/><text x="76" y="185" text-anchor="middle">Request</text>
+        <path class="line" d="M128 180 H168"/>
+        <rect class="box" x="168" y="150" width="104" height="60" rx="3"/><text x="220" y="185" text-anchor="middle">Policy</text>
+        <path class="line" d="M272 180 H312"/>
+        <rect class="box-hot" x="312" y="130" width="120" height="100" rx="3"/><text x="372" y="172" text-anchor="middle">Hold</text><circle class="ring" cx="372" cy="198" r="13"/>
+        <path class="line" d="M432 180 H472"/>
+        <rect class="box" x="472" y="150" width="144" height="60" rx="3"/><text x="544" y="185" text-anchor="middle">Person signs</text>
+        <path class="line" d="M544 210 V290 H320"/>
+        <rect class="box" x="204" y="262" width="116" height="56" rx="3"/><text x="262" y="295" text-anchor="middle">Record</text>
+        <path class="line" d="M220 150 V90 H372 V130" stroke-dasharray="6 6"/>
+        <text x="236" y="80" class="dim">Allow</text>
+        <path class="line" d="M220 210 V250" stroke-dasharray="6 6"/><text x="150" y="246" class="dim">Refuse</text>
+        <circle class="pt" cx="272" cy="180" r="5"/><circle class="pt" cx="432" cy="180" r="5"/><circle class="pt" cx="544" cy="290" r="5"/>
+      </svg>
+    </figure>
+    <div class="tiles">
+      <figure class="tile"><p class="tile-n">10 s</p><p class="tile-l">to take back an approved action</p><p class="tile-s">Spine review queue</p></figure>
+      <details class="more more-tiles"><summary>More numbers</summary><div class="tiles">
+      <figure class="tile"><p class="tile-n">101</p><p class="tile-l">gateway tests passing, run 28 Nov 2026</p><p class="tile-s">Writ</p></figure>
+      <figure class="tile"><p class="tile-n">$60</p><p class="tile-l">daily cap on agent work orders</p><p class="tile-s">Helm policy</p></figure></div></details>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="record" data-chapter="The Controls" aria-labelledby="a-record-anyone-can-check-offline">
+  <div class="chapter-grid">
+    <div class="chapter-text">
+      <h2 id="a-record-anyone-can-check-offline" data-split>A record anyone can check offline</h2>
+      <p>Every agent action is written into a signed record, and you can check that record without trusting me or my systems.</p>
+      <details class="more"><summary>Read the rest</summary><p>Each entry carries the hash of the one before it, so changing any entry breaks every link after it. Each customer’s entries are signed with that customer’s own key, and only the public half of the key is published.</p>
+      <p>The software that runs the product cannot rewrite its own record. It adds entries through one function and has no permission to change or delete them. The checker reads an exported copy against the public keys, and refuses to run if a database address is set where it runs.</p>
+      <p>The record at the top of this page is built the same way. Download it and run verify.mjs from this site’s <a href="https://github.com/MeeshaBear1">public repository</a>; it prints VERIFIED for a clean record and names the first broken entry in an altered one.</p></details>
+    </div>
+    <figure class="chapter-fig">
+      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d3-t"><title id="d3-t">Three entries, each carrying the hash of the one before it. The middle entry has been changed and its link no longer matches.</title>
+        <g>
+          <rect class="box" x="24" y="120" width="168" height="140" rx="3"/><text x="40" y="150">Entry 1</text><text x="40" y="184" class="dim">Hash</text><line class="line" x1="40" y1="198" x2="172" y2="198"/><text x="40" y="226" class="dim">Signature</text><line class="line" x1="40" y1="240" x2="172" y2="240"/>
+          <rect class="box-hot" x="236" y="120" width="168" height="140" rx="3"/><text x="252" y="150">Entry 2</text><text x="252" y="184" class="dim">Hash</text><line class="line" x1="252" y1="198" x2="384" y2="198"/><text x="252" y="226" class="dim">Signature</text><line class="line" x1="252" y1="240" x2="384" y2="240"/>
+          <rect class="box" x="448" y="120" width="168" height="140" rx="3"/><text x="464" y="150">Entry 3</text><text x="464" y="184" class="dim">Hash</text><line class="line" x1="464" y1="198" x2="596" y2="198"/><text x="464" y="226" class="dim">Signature</text><line class="line" x1="464" y1="240" x2="596" y2="240"/>
+        </g>
+        <path class="line" d="M192 190 H236"/><path class="bad" d="M404 190 H448"/><path class="bad" d="M418 172 L434 208 M434 172 L418 208"/>
+        <circle class="pt" cx="192" cy="190" r="5"/><circle class="pt" cx="236" cy="190" r="5"/><circle class="pt" cx="404" cy="190" r="5"/>
+      </svg>
+    </figure>
+    <form class="line-hash" data-line-form hidden>
+      <label for="line-in">Type a line</label>
+      <input id="line-in" type="text" autocomplete="off" spellcheck="false" data-line-in>
+      <p class="line-out"><span>Its hash</span> <output class="mono" data-line-out></output></p>
+    </form>
+    <div class="tiles">
+      <figure class="tile"><p class="tile-n">8</p><p class="tile-l">signing formats held to one set of test vectors</p><p class="tile-s">fleet-attestation</p></figure>
+      <details class="more more-tiles"><summary>More numbers</summary><div class="tiles">
+      <figure class="tile"><p class="tile-n">306</p><p class="tile-l">files hashed and signed in a public manifest</p><p class="tile-s">github.com/MeeshaBear1/vista-comprehension</p></figure>
+      <figure class="tile"><p class="tile-n">0</p><p class="tile-l">ways for the product’s own roles to rewrite a row</p><p class="tile-s">Spine grants</p></figure></div></details>
+    </div>
+  </div>
+</section>
+
+<section class="chapter chapter--alt" id="data" data-chapter="The Controls" aria-labelledby="every-new-table-starts-locked">
+  <div class="chapter-grid">
+    <div class="chapter-text">
+      <h2 id="every-new-table-starts-locked" data-split>Every new table starts locked</h2>
+      <p>A new table starts closed to the public until a policy names who may read it.</p>
+      <details class="more"><summary>Read the rest</summary><p>The database applies that default the moment the table is created, so it holds even when someone forgets the step.</p>
+      <p>The default arrived in November. A provider flagged that tables without row-level security could be read with a site’s public browser key, and a sweep found open tables in 14 of 43 projects and locked them the same day. The provider flagged the risk first. Every change from that sweep is recorded with a script that reverses it.</p></details>
+    </div>
+    <figure class="chapter-fig">
+      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d4-t"><title id="d4-t">Three stops: found, locked the same day, and a new table that locks itself.</title>
+        <path class="line" d="M96 250 H544"/>
+        <circle class="pt" cx="96" cy="250" r="9"/><circle class="pt" cx="320" cy="250" r="9"/><circle class="pt" cx="544" cy="250" r="9"/>
+        <rect class="box" x="36" y="100" width="120" height="100" rx="3"/><path class="bad" d="M56 126 H136 M56 150 H136 M56 174 H136"/>
+        <rect class="box" x="260" y="100" width="120" height="100" rx="3"/><path class="line" d="M280 126 H360 M280 150 H360 M280 174 H360"/><rect x="304" y="82" width="32" height="30" rx="3" fill="var(--ground-2)" stroke="var(--accent)" stroke-width="2.5"/>
+        <rect class="box-hot" x="484" y="100" width="120" height="100" rx="3"/><path class="line" d="M504 126 H584 M504 150 H584 M504 174 H584"/><rect x="528" y="82" width="32" height="30" rx="3" fill="var(--ground-2)" stroke="var(--accent)" stroke-width="2.5"/>
+        <text x="96" y="290" text-anchor="middle">Found</text><text x="320" y="290" text-anchor="middle">Locked the same day</text><text x="544" y="290" text-anchor="middle">Locks itself</text>
+        <circle class="ring" cx="544" cy="250" r="20"/>
+      </svg>
+    </figure>
+    <div class="tiles">
+      <figure class="tile"><p class="tile-n">94</p><p class="tile-l">open tables locked the same day</p><p class="tile-s">incident record</p></figure>
+      <details class="more more-tiles"><summary>More numbers</summary><div class="tiles">
+      <figure class="tile"><p class="tile-n">14 of 43</p><p class="tile-l">projects affected</p><p class="tile-s">incident record</p></figure>
+      <figure class="tile"><p class="tile-n">38</p><p class="tile-l">projects where every new table starts locked</p><p class="tile-s">incident record</p></figure></div></details>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="release" data-chapter="The Controls" aria-labelledby="a-release-waits-for-its-checks">
+  <div class="chapter-grid">
+    <div class="chapter-text">
+      <h2 id="a-release-waits-for-its-checks" data-split>A release waits for its checks</h2>
+      <p>A site I build does not launch until it passes 22 security checks against its code and its live address.</p>
+      <details class="more"><summary>Read the rest</summary><p>One critical finding stops the launch, and a check that fails to run counts as failed.</p>
+      <p>A security fix to a library merges without a person in one case only. The fix changes nothing but the pinned versions, it has been public for at least three days, its preview passes, and production is confirmed working before and after. Everything else waits for a person.</p>
+      <p>When code goes to a second AI model for review, credential files stay on the machine and anything shaped like a key is replaced first. If that step fails, nothing is sent.</p>
+      <p>No product here claims SOC 2. None has been audited, and a test fails the build if any page says otherwise.</p></details>
+    </div>
+    <figure class="chapter-fig">
+      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d5-t"><title id="d5-t">A release path with a row of check points and a preview. A check that could not run closes the gate.</title>
+        <path class="line" d="M32 200 H520"/>
+        <g class="pts"><circle class="pt" cx="72" cy="200" r="6"/><circle class="pt" cx="112" cy="200" r="6"/><circle class="pt" cx="152" cy="200" r="6"/><circle class="pt" cx="192" cy="200" r="6"/><circle class="pt" cx="232" cy="200" r="6"/><circle class="pt" cx="272" cy="200" r="6"/><circle class="pt" cx="312" cy="200" r="6"/></g>
+        <text x="72" y="170" class="dim">22 checks</text>
+        <rect class="box" x="352" y="164" width="96" height="72" rx="3"/><text x="400" y="206" text-anchor="middle">Preview</text>
+        <rect class="box-hot" x="520" y="160" width="88" height="80" rx="3"/><text x="564" y="206" text-anchor="middle">Release</text>
+        <path class="bad" d="M488 170 V230"/><circle class="ring" cx="488" cy="200" r="22"/>
+        <path class="dash" d="M232 200 V290 H488 V232"/><text x="236" y="312" class="dim">A check that cannot run never counts as a pass</text>
+      </svg>
+    </figure>
+    <div class="tiles">
+      <figure class="tile"><p class="tile-n">22</p><p class="tile-l">security checks before any launch</p><p class="tile-s">ShipSafe</p></figure>
+      <details class="more more-tiles"><summary>More numbers</summary><div class="tiles">
+      <figure class="tile"><p class="tile-n">3 days</p><p class="tile-l">minimum age of a fix that merges on its own</p><p class="tile-s">automerge policy</p></figure>
+      <figure class="tile"><p class="tile-n">17</p><p class="tile-l">rules for reading an agent’s tools before install</p><p class="tile-s">Portcullis</p></figure></div></details>
+    </div>
+  </div>
+</section>
+
+<section class="chapter chapter--plain" id="plainly" data-chapter="The Proof" aria-labelledby="did-an-ai-build-this">
+  <div class="chapter-grid">
+    <div class="chapter-text">
+      <h2 id="did-an-ai-build-this" data-split>Did an AI build this?</h2>
+      <p>Much of the code was written by an AI coding assistant, under rules I wrote, and every change that ships is one I reviewed and answer for.</p>
+      <details class="more"><summary>Read the rest</summary>
+      <p>Pick any control on this page and I’ll open its code with you on a call this week. Most of it lives in private repositories, and the public ones are on <a href="https://github.com/MeeshaBear1">GitHub</a>.</p>
+      <p>The work is twelve months old and has not yet run inside an enterprise customer.</p></details>
+    </div>
+    <div class="tiles">
+      <figure class="tile"><p class="tile-n">160</p><p class="tile-l">sites and products live</p><p class="tile-s">each loaded 27 Nov 2026</p></figure>
+      <details class="more more-tiles"><summary>More numbers</summary><div class="tiles">
+      <figure class="tile"><p class="tile-n">24,172</p><p class="tile-l">commits in twelve months</p><p class="tile-s">git history</p></figure></div></details>
+    </div>
+  </div>
+</section>
+
+<section class="chapter chapter--alt chapter--terms" id="terms" data-chapter="The Terms" aria-labelledby="the-terms-defined">
+  <div class="chapter-grid">
+    <div class="chapter-text">
+      <h2 id="the-terms-defined" data-split>The terms, defined</h2>
+      <p>Every technical word on this page is defined once, in plain terms.</p>
+      <details class="more"><summary>Read the rest</summary><p>The definitions follow the order the words appear and describe what the code does. Where a word names a control, the entry says what the control stops. A reviewer who skipped the sections above can start here.</p></details>
+      <details class="more"><summary>Read the rest</summary>
+      <p><a class="btn btn-go" href="/terms/">Read the Terms</a></p></details>
+    </div>
+  </div>
+</section>
+
+<section class="chapter chapter--close" id="talk" data-chapter="Talk to Nile" aria-labelledby="talk-to-nile">
+  <div class="chapter-grid">
+    <div class="close-statement"><h2 id="talk-to-nile" data-split>Talk to Nile</h2></div>
+    <div class="close-body">
+      <p>Email nilehagen@gmail.com and I’ll reply the same day. Before software I ran a bookstore in Portland for eleven years and developed real estate for six, and the two-page resume has the rest.</p>
+    </div>
+    <div class="doors">
+      <a class="btn btn-go" href="mailto:nilehagen@gmail.com">Email Nile</a>
+      <a class="btn" href="/nile-hagen-resume.pdf">Download the Resume</a>
+      <a class="btn" href="https://github.com/MeeshaBear1">See the Public Code</a>
+    </div>
+    <footer class="footer"><p>Nile Hagen, Portland, Oregon. This site sets no cookies and loads no trackers, and its source is public.</p>
+    <p class="footer-links"><a href="https://github.com/MeeshaBear1">github.com/MeeshaBear1</a> · <a href="/terms/">The terms, defined</a> · <a href="/privacy/">Privacy</a></p>
+    <p>© 2026 Nile Hagen</p></footer>
+  </div>
+</section>
+
+</main>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

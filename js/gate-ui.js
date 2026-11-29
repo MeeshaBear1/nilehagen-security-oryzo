@@ -1,0 +1,151 @@
+// gate-ui.js: wires the gate to the page. Every string the reader sees is in LABELS or in gate.js.
+// The page renders a finished example record without JavaScript; this script replaces it with a live one.
+import { REQUESTS, decide, makeSigner, Ledger, verifyRecord } from './gate.js';
+
+const LABELS = {
+  allow: 'Allowed',
+  deny: 'Refused',
+  hold: 'Held for a person',
+  approved: 'Approved by you',
+  rejected: 'Rejected by you',
+};
+
+const $ = (root, sel) => root.querySelector(sel);
+const el = (tag, attrs = {}, text) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text != null) n.textContent = text;
+  return n;
+};
+const short = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
+const clock = (iso) => iso.slice(11, 19);
+
+export async function mountGate(root) {
+  const list = $(root, '[data-gate-requests]');
+  const verdict = $(root, '[data-gate-verdict]');
+  const body = $(root, '[data-gate-record] tbody');
+  const status = $(root, '[data-gate-status]');
+  const algOut = $(root, '[data-gate-alg]');
+
+  let signer = await makeSigner();
+  let ledger = new Ledger(signer);
+  const edited = new Set();
+  algOut.textContent = signer.alg;
+
+  function renderRecord() {
+    body.replaceChildren();
+    for (const e of ledger.entries) {
+      const tr = el('tr', { 'data-seq': String(e.seq) });
+      if (edited.has(e.seq)) tr.dataset.edited = 'true';
+      tr.append(
+        el('td', {}, String(e.seq)),
+        el('td', {}, clock(e.at)),
+        el('td', {}, e.agent),
+        el('td', {}, e.action),
+        el('td', { 'data-decision': e.decision }, LABELS[e.decision] || e.decision),
+        el('td', { class: 'mono', title: e.hash, 'aria-label': e.hash, 'data-hex': short(e.hash) }),
+        el('td', { class: 'mono', title: e.sig, 'aria-label': e.sig, 'data-hex': short(e.sig) }),
+      );
+      const cell = el('td');
+      const flip = e.decision === 'allow' || e.decision === 'approved' ? 'deny' : 'allow';
+      const b = el('button', { type: 'button', class: 'gate-rewrite', 'aria-label': `Rewrite entry ${e.seq} as ${LABELS[flip].toLowerCase()}` }, 'Rewrite');
+      b.addEventListener('click', () => {
+        ledger.tamper(e.seq, 'decision', flip);
+        edited.add(e.seq);
+        renderRecord();
+        say(`Entry ${e.seq} now reads ${LABELS[flip]}. Its hash and signature are unchanged. Check the record.`);
+      });
+      cell.append(b);
+      tr.append(cell);
+      body.append(tr);
+    }
+  }
+
+  function say(text, tone = 'info') {
+    status.dataset.tone = tone;
+    status.textContent = text;
+  }
+
+  function showVerdict(request, v, entry) {
+    verdict.replaceChildren();
+    verdict.dataset.decision = v.decision;
+    verdict.append(
+      el('p', { class: 'gate-ask' }, `${request.agent} asks: ${request.label}`),
+      el('p', { class: 'gate-decision' }, LABELS[v.decision]),
+      el('p', { class: 'gate-why' }, v.why),
+      el('p', { class: 'gate-rule' }, `Rule ${v.rule}, modelled on ${v.source}. Signed as entry ${entry.seq}.`),
+    );
+    if (v.decision === 'hold') {
+      const row = el('div', { class: 'gate-review' });
+      const yes = el('button', { type: 'button', class: 'gate-approve' }, 'Approve as the reviewer');
+      const no = el('button', { type: 'button', class: 'gate-reject' }, 'Reject');
+      const answer = async (ok) => {
+        yes.disabled = no.disabled = true;
+        const a = await ledger.resolve(entry.seq, ok, 'you');
+        renderRecord();
+        say(`Your ${ok ? 'approval' : 'rejection'} is signed as entry ${a.seq}, pointing at entry ${entry.seq}.`);
+      };
+      yes.addEventListener('click', () => answer(true));
+      no.addEventListener('click', () => answer(false));
+      row.append(yes, no);
+      verdict.append(row);
+    }
+  }
+
+  async function ask(request) {
+    const v = decide(request);
+    const entry = await ledger.append(request, v);
+    renderRecord();
+    showVerdict(request, v, entry);
+    const row = $(body, `tr[data-seq="${entry.seq}"]`);
+    if (row) row.dataset.fresh = 'true';
+  }
+
+  list.replaceChildren();
+  for (const r of REQUESTS) {
+    const li = el('li');
+    const b = el('button', { type: 'button', 'data-key': r.key, 'aria-label': `${r.agent} asks: ${r.label}` });
+    b.append(el('span', { class: 'gate-agent' }, r.agent), el('span', { class: 'gate-label' }, r.label));
+    b.addEventListener('click', () => ask(r));
+    li.append(b);
+    list.append(li);
+  }
+
+  $(root, '[data-gate-check]').addEventListener('click', async () => {
+    const broken = await ledger.verify();
+    body.querySelectorAll('tr').forEach((tr) => delete tr.dataset.broken);
+    if (!ledger.entries.length) return say('The record is empty. Send a request through the gate first.');
+    if (!broken) return say(`Every link holds: ${ledger.entries.length} entries, signed with ${signer.alg} in this browser.`, 'ok');
+    const tr = $(body, `tr[data-seq="${broken.seq}"]`);
+    if (tr) tr.dataset.broken = 'true';
+    say(`Broken at entry ${broken.seq}: ${broken.reason}.`, 'fail');
+  });
+
+  $(root, '[data-gate-download]').addEventListener('click', async () => {
+    const record = await ledger.export();
+    const self = await verifyRecord(record);
+    const blob = new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: 'gate-record.json' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    say(self
+      ? `Downloaded. It will fail offline at entry ${self.seq}, as it does here.`
+      : 'Downloaded. Run node verify.mjs gate-record.json from the repository to check it on your own machine.');
+  });
+
+  $(root, '[data-gate-reset]').addEventListener('click', async () => {
+    signer = await makeSigner();
+    ledger = new Ledger(signer);
+    edited.clear();
+    algOut.textContent = signer.alg;
+    renderRecord();
+    verdict.replaceChildren();
+    say('A new signing key was made in this browser, and the record is empty.');
+  });
+
+  root.dataset.live = 'true';
+  // The first screen opens on a refusal, signed, so the claim is visible before any click.
+  await ask(REQUESTS.find((r) => r.key === 'secret'));
+  say('Pick a request. Then rewrite any past entry and check the record.');
+}
