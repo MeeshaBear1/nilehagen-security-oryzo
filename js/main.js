@@ -1,4 +1,4 @@
-// main.js: mounts the gate and the scroll behaviour. Everything here is an enhancement:
+// main.js: mounts the seal stage, the gate and the scroll behaviour. Everything here is an enhancement:
 // without it the page is final, and under prefers-reduced-motion nothing below moves.
 // The reveal, smooth scroll, chapter pill, strip and depth drift are the Loft recipes smooth-scroll, split-reveal,
 // chapter-pill, work-rows and depth-parallax, ported by hand to plain DOM (see build/LOFT.md).
@@ -8,6 +8,19 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wide = matchMedia('(min-width: 62rem) and (pointer: fine)').matches;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+// ---- The seal: the 3D stage loads only with motion allowed and WebGL 2 present; otherwise its stills stand ----------
+const stage = $('[data-stage="seal"]');
+const gl2 = () => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } };
+if (stage && !reduce && gl2()) {
+  // In scroll mode the pinned scene is a picture behind the words; the still's caption, kept for screen readers, says what it shows.
+  const pin = $('.stage-pin', stage);
+  stage.classList.add('is-scroll');
+  pin.setAttribute('aria-hidden', 'true');
+  // Whatever drops the stage back to its still (a failed import, a renderer error), the picture speaks again.
+  new MutationObserver(() => stage.classList.contains('is-still') && pin.removeAttribute('aria-hidden')).observe(stage, { attributes: true, attributeFilter: ['class'] });
+  import('./stage/seal.js').catch(() => stage.classList.add('is-still'));
+} else stage?.classList.add('is-still');
 
 // ---- The gate -------------------------------------------------------------------------------------------------
 const gate = $('[data-gate]');
@@ -21,7 +34,6 @@ const toggle = $('[data-dock-toggle]');
 const menu = $('[data-dock-menu]');
 const pill = $('[data-pill]');
 const pillLabel = $('[data-pill-label]');
-const hero = $('.hero');
 function setMenu(open) {
   if (!menu) return;
   menu.hidden = !open;
@@ -71,11 +83,13 @@ if (pillLabel && 'IntersectionObserver' in window) {
   chapters.forEach((c) => io.observe(c));
 }
 
-// ---- Key chip: names the record's key, appears once the reader leaves the first screen -----------------------------
+// ---- Key chip: names the record's key, appears with the console -----------------------------
 const chip = $('[data-key-tab]');
 if (chip) {
   chip.textContent = `Signed with ${$('[data-gate-alg]')?.textContent || 'Ed25519'}`;
-  const chipOn = () => chip.classList.toggle('is-on', scrollY > innerHeight * 0.2);
+  // It arrives with the console, so it never sits over the seals.
+  const gateTop = $('#the-gate');
+  const chipOn = () => chip.classList.toggle('is-on', !!gateTop && gateTop.getBoundingClientRect().top < innerHeight * 0.8);
   addEventListener('scroll', chipOn, { passive: true }); chipOn();
   const termsEl = $('#terms');
   if (termsEl && !reduce && 'IntersectionObserver' in window) new IntersectionObserver((e) => { if (e[0].isIntersecting) { chip.classList.remove('is-pulse'); void chip.offsetWidth; chip.classList.add('is-pulse'); } }, { threshold: 0.3 }).observe(termsEl);
@@ -92,16 +106,7 @@ if (lf && globalThis.crypto?.subtle) {
   });
 }
 
-if (reduce) {
-  // Reduced motion keeps the same page length and pins; nothing moves, the photograph just stays put.
-  const pin0 = $('.gate-pin');
-  document.documentElement.classList.add('is-staged');
-  const place = () => {
-    if (pin0) hero.style.setProperty('--stick', `${Math.min(0, innerHeight - pin0.offsetHeight - 24)}px`);
-    hero.style.setProperty('--py', `${Math.max(0, Math.min(scrollY, hero.offsetHeight - innerHeight))}px`);
-  };
-  addEventListener('scroll', place, { passive: true }); addEventListener('resize', place); place();
-} else {
+if (!reduce) {
   // ---- Smooth scroll, desktop only ----------------------------------------------------------------------------
   if (wide) {
     import('../vendor/lenis.mjs').then(({ default: Lenis }) => {
@@ -147,20 +152,7 @@ if (reduce) {
   });
   arm();
 
-  // ---- The first scene: --p runs 0 to 1 over the first 85% of a screen of scrolling, and reverses with the wheel ----
-  const pin = $('.gate-pin');
   document.documentElement.classList.add('is-staged');
-  const stick = () => { if (pin) hero.style.setProperty('--stick', `${Math.min(0, innerHeight - pin.offsetHeight - 24)}px`); };
-  let tick = false;
-  const drift = () => {
-    tick = false;
-    if (!hero) return;
-    hero.style.setProperty('--p', Math.min(1, Math.max(0, scrollY / (innerHeight * 0.85))).toFixed(4));
-    hero.style.setProperty('--py', `${Math.max(0, Math.min(scrollY, hero.offsetHeight - innerHeight))}px`);
-  };
-  addEventListener('scroll', () => { if (!tick) { tick = true; requestAnimationFrame(drift); } }, { passive: true });
-  addEventListener('resize', () => { stick(); drift(); });
-  stick(); drift();
 
   // ---- Work strip: the tiles of each chapter slide under the wheel, a step ahead of the page ---------------------
   if (wide) {
@@ -177,29 +169,29 @@ if (reduce) {
     slide();
   }
 
+  // ---- Travel, on every screen: the contract photograph, the plain label and the doors move a step behind the page
+  // (motion ledger R12, R36, R52). The offset already applied is taken back out before measuring, so nothing feeds back.
+  const movers = $$('[data-travel]');
+  const travel = () => {
+    for (const m of movers) {
+      const b = m.getBoundingClientRect();
+      const mid = Math.max(-0.6, Math.min(0.6, (b.top - (+m.dataset.y || 0) + b.height / 2) / innerHeight - 0.5));
+      m.dataset.y = (-mid * m.dataset.travel).toFixed(1);
+      m.style.translate = `0 ${m.dataset.y}px`;
+    }
+  };
+  addEventListener('scroll', () => requestAnimationFrame(travel), { passive: true });
+  travel();
+
   // ---- The check at rest: a marker steps through the record's rows once a second ---------------------------------
   let at = 0;
   setInterval(() => { const r = $$('[data-gate-record] tbody tr'); r.forEach((x, i) => x.classList.toggle('is-checking', i === at % r.length)); at++; }, 1000);
 
-  // ---- The warm key light leans toward the pointer ------------------------------------------------------------------
-  const lean = (e) => { hero?.style.setProperty('--lx', `${((e.clientX / innerWidth - 0.5) * 16).toFixed(1)}px`); hero?.style.setProperty('--ly', `${((e.clientY / innerHeight - 0.5) * 16).toFixed(1)}px`); };
-  addEventListener('pointermove', lean, { passive: true });
-  addEventListener('pointerdown', lean, { passive: true });
-
-  // ---- Tiles and documents arrive staggered and lag the wheel at speed -------------------------------------------
-  const arrive = $$('.tile, .doc-card');
+  // ---- Tiles, documents and the closing doors arrive staggered (the doors are R62) ------------------
+  const arrive = $$('.tile, .doc-card, .doors .btn');
   arrive.forEach((el) => el.style.setProperty('--i', String([...el.parentElement.children].indexOf(el))));
   const io2 = new IntersectionObserver((en) => en.forEach((x) => { if (x.isIntersecting) { x.target.classList.add('is-in'); io2.unobserve(x.target); } }), { rootMargin: '0px 0px -10% 0px' });
   arrive.forEach((el) => io2.observe(el));
-  let lastY = scrollY, lag = 0;
-  const lagLoop = () => {
-    const dy = scrollY - lastY; lastY = scrollY;
-    lag += (Math.max(-40, Math.min(40, dy * -1.6)) - lag) * 0.14;
-    if (Math.abs(lag) > 0.05 || dy) for (const el of arrive) el.style.setProperty('--lag', `${lag.toFixed(2)}px`);
-    requestAnimationFrame(lagLoop);
-  };
-  requestAnimationFrame(lagLoop);
-
   // ---- The diagrams draw as their chapter crosses the screen -------------------------------------------------------
   const figs = $$('.chapter-fig');
   $$('.diagram .line').forEach((p) => p.setAttribute('pathLength', '1'));
@@ -207,21 +199,6 @@ if (reduce) {
   const draw = () => { for (const f of figs) { const r = f.getBoundingClientRect(); f.style.setProperty('--draw', Math.min(1, Math.max(0, (innerHeight - r.top) / (innerHeight * 0.75))).toFixed(3)); } };
   addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true }); draw();
 
-  // ---- Scrubbed counters, velocity skew, scroll-linked words (wheel-driven, they reverse with the wheel) ------------
-  const counters = $$('.tile-n').map((el) => { const m = el.textContent.match(/^(\d+(?:\.\d+)?)(.*)$/); return m ? { el, to: +m[1], dec: (m[1].split('.')[1] || '').length, tail: m[2], final: el.textContent } : null; }).filter(Boolean);
-  const words = $$('.tile-l').map((el) => { const t = el.textContent.trim().split(/\s+/); el.replaceChildren(...t.flatMap((w, i) => { const s2 = document.createElement('span'); s2.textContent = w; return i ? [document.createTextNode(' '), s2] : [s2]; })); return $$('span', el); });
-  const heads = $$('h2, .tile-n');
-  let sy = scrollY, vel = 0;
-  const scrub = () => {
-    const dy = scrollY - sy; sy = scrollY;
-    vel += (Math.max(-30, Math.min(30, dy)) - vel) * 0.12;
-    const sk = (vel * -0.12).toFixed(2);
-    for (const h of heads) h.style.setProperty('--skew', `${sk}deg`);
-    for (const c of counters) { const r = c.el.getBoundingClientRect(); const k = Math.min(1, Math.max(0, (innerHeight * 0.95 - r.top) / (innerHeight * 0.45))); c.el.classList.toggle('is-count', k < 1); c.el.dataset.n = (c.to * k).toFixed(c.dec) + c.tail; }
-    words.forEach((ws) => { const r = ws[0].parentElement.getBoundingClientRect(); const k = Math.min(1, Math.max(0, (innerHeight * 0.92 - r.top) / (innerHeight * 0.4))); ws.forEach((w, i) => w.style.setProperty('--w', Math.min(1, Math.max(0, k * ws.length - i)).toFixed(2))); });
-    requestAnimationFrame(scrub);
-  };
-  requestAnimationFrame(scrub);
 }
 if (!reduce) {
   // The same mat under a slow lamp: our own generated loop, a still until it can play.

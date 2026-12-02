@@ -5,5 +5,10 @@
   "scripts": {
     "pages": "node scripts/build-record.mjs && node scripts/build-pages.mjs build/COPY.md",
     "check": "node js/gate.js --check"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.7",
+    "sharp": "0.35.4",
+    "three": "0.180.0"
   }
 }

@@ -6,3 +6,5 @@ ship-gate-evidence/
 node_modules/
 VOICE.md
 .mechanism-allow
+
+.vercel

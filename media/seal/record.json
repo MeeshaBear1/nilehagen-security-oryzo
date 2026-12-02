@@ -1,0 +1,64 @@
+{
+ "format": "gate-record/1",
+ "alg": "Ed25519",
+ "publicKey": {
+  "key_ops": [
+   "verify"
+  ],
+  "ext": true,
+  "alg": "Ed25519",
+  "crv": "Ed25519",
+  "x": "AeQQczdmQMJRBdhpnhhVQII4txb2u1ZtbbjwSLJx_H8",
+  "kty": "OKP"
+ },
+ "entries": [
+  {
+   "seq": 1,
+   "at": "2026-12-02T17:00:01.000Z",
+   "agent": "debug-agent",
+   "action": "reveal-secret",
+   "resource": "STRIPE_SECRET_KEY",
+   "decision": "deny",
+   "rule": "secrets-stay-named",
+   "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+   "hash": "99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2",
+   "sig": "c8b8946e1d299b87dcf929f66ab6e920d8c296c57ac0474df5fe7aeb44dc5a22c8d661ba6c162ca8ba70ad6f6183ba8bc094d862bf173b53a269ffb349959d05"
+  },
+  {
+   "seq": 2,
+   "at": "2026-12-02T17:00:04.000Z",
+   "agent": "reporting-agent",
+   "action": "read",
+   "resource": "orders",
+   "decision": "allow",
+   "rule": "reads-run",
+   "prev": "99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2",
+   "hash": "c7984311e1108a1e5a5c57f41f223bdcd2c0099854f117ca017ebb78cbcdba0d",
+   "sig": "4a8aa58f8034e751a5e77e3738a7a511dfd6cae703bc401db31e1cbe73e408ee1e5cbf193f8eb7f2aad4357ea38b0aa8507c4236ee661b03de1a82cdb3b68b0a"
+  },
+  {
+   "seq": 3,
+   "at": "2026-12-02T17:00:09.000Z",
+   "agent": "support-agent",
+   "action": "refund",
+   "resource": "order/1182",
+   "decision": "hold",
+   "rule": "money-waits-for-a-person",
+   "prev": "c7984311e1108a1e5a5c57f41f223bdcd2c0099854f117ca017ebb78cbcdba0d",
+   "hash": "fa0a50263fe56681f75bdb13bf47ea5cca6378c2292ad65b80f7df81f9f04fed",
+   "sig": "e0aba1f7a8a196d84ca018961fdd2cc7b41ed3c721b65e47e422be4e75ff8aa5af764853af07504418388dba315146a77741f680eb6f1a60a909ff5fa5719f0d"
+  },
+  {
+   "seq": 4,
+   "at": "2026-12-02T17:00:13.000Z",
+   "agent": "cleanup-agent",
+   "action": "drop",
+   "resource": "customers",
+   "decision": "hold",
+   "rule": "destructive-waits",
+   "prev": "fa0a50263fe56681f75bdb13bf47ea5cca6378c2292ad65b80f7df81f9f04fed",
+   "hash": "1f3e8bd185d7f19188b2e50c88e1509a09d23c89bf92c3ad0726e243c7eaa76a",
+   "sig": "cd8e32ae4a30f2be9823187c9ce7493763cb83d9f5d870f131ef5c5ac85691ae8f29ffe2e67d76e6b8f497f23f7f9f1bbc6be2e8bc5d4556dfc175ac787dde06"
+  }
+ ]
+}

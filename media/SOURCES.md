@@ -1,0 +1,15 @@
+# Where the seal's media comes from
+
+Every file in `media/seal/` and the seal pictures in `img/` are rebuilt from this repository by two scripts, so a file can be swapped by replacing it and the manifest stays the same.
+
+| File | Made by | Source and licence |
+|---|---|---|
+| `media/seal/seal.glb` | `node scripts/seal/build-seal.mjs` | A turned steel disc built in three.js (LatheGeometry, exported with GLTFExporter). The engraving, machining rings, scratches and roughness are generated in the script. Entry 1's text and hash come from the gate's own signed record (`npm run pages` writes `media/seal/record.json`). |
+| `media/seal/chain.glb` | the same script | Seals for entries 2 to 4 and the rewritten face of entry 3, from the same record. |
+| `media/seal/env.hdr` | the same script | Poly Haven, *studio_small_09*, 1K HDR, CC0: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr, downloaded 2026-12-02 and kept at `build/assets/studio_small_09_1k.hdr`. The script warms it toward the lamp in the mat photograph and halves it. |
+| `media/seal/stage.json` | by hand | The scene manifest: camera, objects, lights and mood keyed to scroll progress. |
+| `img/desk-room.webp` | the same script | A blurred, darkened copy of our own desk photograph with a warm pool, the room the seal lifts into. |
+| `img/seal-*.webp` | `node scripts/seal/posters.mjs` | Frames of the running scene, so the poster a reader sees without WebGL is the scene's own first frame. |
+| `img/desk-*.webp`, `video/mat-loop.mp4` | generated for this site | Our own generated photograph and loop of the cutting mat. |
+
+The engraving is set in Cascadia Mono (SIL Open Font License), which ships with Windows; the build script needs it installed to rasterise the face. The page sets its type in Schibsted Grotesk and IBM Plex Mono, both under the same licence and self-hosted in `fonts/`.

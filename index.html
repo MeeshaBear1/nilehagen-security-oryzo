@@ -15,12 +15,12 @@
 <meta property="og:image" content="https://nilehagen-security-oryzo.vercel.app/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The gate refusing an agent's request to print a payment key, with the signed record below it.">
+<meta property="og:image:alt" content="The gate refusing an agent’s request to print a payment key, with the signed record below it.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Know what every agent was allowed to do">
 <meta name="twitter:description" content="A working gate for AI agents. Each request meets a written rule, the answer is signed in your browser, and you can break the record to watch the check find it.">
 <meta name="twitter:image" content="https://nilehagen-security-oryzo.vercel.app/og.png">
-<meta name="twitter:image:alt" content="The gate refusing an agent's request to print a payment key, with the signed record below it.">
+<meta name="twitter:image:alt" content="The gate refusing an agent’s request to print a payment key, with the signed record below it.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/schibsted-grotesk-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/site.css">
@@ -52,21 +52,65 @@
     <li><a href="#talk-to-nile">Talk to Nile</a></li>
   </ul>
 </nav>
-<div class="pill" data-pill aria-hidden="true"><span class="pill-label" data-pill-label>The Gate</span></div>
+<div class="pill" data-pill aria-hidden="true"><span class="pill-label" data-pill-label>The Record</span></div>
 
 <aside class="key-tab" data-key-tab aria-hidden="true"></aside>
 
 <main id="main">
 
-<section class="hero" id="the-gate" data-chapter="The Gate" aria-label="The gate">
-  <img class="hero-photo" data-hero-photo src="/img/desk-2880.webp" srcset="/img/desk-1440.webp 1440w, /img/desk-2880.webp 2880w" sizes="(max-width: 47.99rem) 1500px, 150vw" width="2880" height="1620" alt="A teal cutting mat with a measuring grid on a walnut desk, lit by a brass lamp, with a steel ruler, calipers and a sheet of white paper at its edge." fetchpriority="high" decoding="async">
-  <p class="nameplate">Nile Hagen, AI engineer</p>
-  <div class="hero-left">
-  <div class="hero-title"><h1 id="know-what-every-agent-was-allowed-to-do">Know what every agent was allowed to do.</h1></div>
-  <div class="hero-lede"><p data-split>This page runs a small copy of the controls I build around AI agents.</p><details class="more"><summary>More</summary><p>Pick a request and a written rule answers it, the answer is signed in your browser, and the record keeps it. Then rewrite an old entry and check the record. It names the entry you changed.</p></details></div>
+<section class="stage" id="the-seal" data-stage="seal" data-manifest="/media/seal/stage.json" data-chapter="The Record" aria-labelledby="know-what-every-agent-was-allowed-to-do">
+  <div class="stage-pin">
+    <div class="stage-frame">
+      <picture class="stage-poster">
+        <source media="(max-aspect-ratio: 3/4)" srcset="/img/seal-phone.webp" width="1170" height="2532">
+        <img src="/img/seal-1440.webp" srcset="/img/seal-1440.webp 1440w, /img/seal-2880.webp 2880w" sizes="100vw" width="2880" height="1800" alt="A machined steel seal resting on a teal cutting mat under a brass lamp. Its face is engraved with entry 1 of the record, and the entry’s hash runs around the rim." fetchpriority="high" decoding="async">
+      </picture>
+      <canvas class="stage-canvas" aria-hidden="true"></canvas>
+      <ol class="seal-labels" aria-hidden="true">
+        <li data-seal-label="1">Entry 1 <span class="mono">99dbf6ad</span></li>
+        <li data-seal-label="2">Entry 2 <span class="mono">c7984311</span></li>
+        <li data-seal-label="3"><span>Entry 3 <span class="seal-broken">Broken</span></span> <span class="mono">fa0a5026</span></li>
+        <li data-seal-label="4">Entry 4 <span class="mono">1f3e8bd1</span></li>
+      </ol>
+    </div>
+  </div>
+  <div class="stage-hero">
+    <p class="stage-brand">Nile Hagen, AI engineer</p>
+    <h1 class="stage-title" id="know-what-every-agent-was-allowed-to-do">Know what every agent was allowed to do.</h1>
+    <p class="stage-still">Entry 1 of the record, struck in steel. Its hash runs around the rim.</p>
+  </div>
+  <div class="stage-beats">
+      <article class="beat" data-beat="turn" aria-labelledby="every-agent-answers-to-a-rule">
+        <h2 id="every-agent-answers-to-a-rule">Every agent answers to a rule</h2>
+        <div class="beat-body"><p>Every agent action is written into a signed record, and you can check that record without trusting me or my systems.</p></div>
+      </article>
+      <article class="beat" data-beat="chain" aria-labelledby="the-hash-chain">
+        <h2 id="the-hash-chain">The hash chain</h2>
+        <div class="beat-body"><p>Each entry carries the hash of the one before it, so changing any entry breaks every link after it.</p></div>
+      </article>
+      <figure class="beat-still">
+        <img src="/img/seal-chain-1440.webp" srcset="/img/seal-chain-1440.webp 1440w, /img/seal-chain-2880.webp 2880w" sizes="(max-width: 96rem) 100vw, 96rem" width="2880" height="1800" alt="Four steel seals in a row, entries 1 to 4 of the record. Entry 3 has been rewritten, and its steel has turned amber where the chain breaks." loading="lazy" decoding="async">
+        <figcaption>Entries 1 to 4. Entry 3 was rewritten, so its hash no longer matches.</figcaption>
+      </figure>
+      <article class="beat" data-beat="tamper" aria-labelledby="it-names-the-entry-you-changed">
+        <h2 id="it-names-the-entry-you-changed">It names the entry you changed.</h2>
+        <div class="beat-body">
+          <p class="mono">Entry 3 now reads Allowed. Its hash and signature are unchanged.</p>
+          <p class="mono is-fail">Broken at entry 3: its contents no longer match its hash.</p>
+        </div>
+      </article>
+  </div>
+</section>
+
+<section class="chapter chapter--gate" id="the-gate" data-chapter="The Gate" aria-labelledby="run-the-gate-then-break-it">
+  <div class="chapter-grid">
+  <div class="chapter-text">
+    <h2 id="run-the-gate-then-break-it">Run the gate, then break it</h2>
+    <p>This page runs a small copy of the controls I build around AI agents.</p>
+    <details class="more"><summary>More</summary><p>Pick a request and a written rule answers it, the answer is signed in your browser, and the record keeps it. Then rewrite an old entry and check the record. It names the entry you changed.</p></details>
   </div>
 
-  <div class="gate-col"><div class="gate-pin">
+  <div class="gate-col">
   <div class="gate" id="gate" data-gate>
     <div class="gate-requests">
       <details class="more"><summary>Pick another</summary>
@@ -100,7 +144,7 @@
           <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col"><span class="visually-hidden">Rewrite</span></th></tr></thead>
           <tbody>
             <!--GATE:ROWS-->
-            <tr data-seq="1"><td>1</td><td>08:06:32</td><td>debug-agent</td><td>reveal-secret</td><td data-decision="deny">Refused</td><td class="mono" title="11bc88c35edc632208b3061ffeccb5a3e53da5decc7f085efe1bbf7abde0d0ae">11bc88c3…d0ae</td><td class="mono" title="7ebc14dd1712bf5ff1c8c393023b5c539ace67f1d5f22ded2793b01de70a6d9d642291273ae6f1c4e4a6262569e81bb4b13a0e42ea2b7ce01cad043afe6e3207">7ebc14dd…3207</td><td></td></tr>
+            <tr data-seq="1"><td>1</td><td>17:00:01</td><td>debug-agent</td><td>reveal-secret</td><td data-decision="deny">Refused</td><td class="mono" title="99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2">99dbf6ad…56c2</td><td class="mono" title="c8b8946e1d299b87dcf929f66ab6e920d8c296c57ac0474df5fe7aeb44dc5a22c8d661ba6c162ca8ba70ad6f6183ba8bc094d862bf173b53a269ffb349959d05">c8b8946e…9d05</td><td></td></tr>
             <!--/GATE:ROWS-->
           </tbody>
         </table>
@@ -118,7 +162,7 @@
   </div>
   <div class="gate-note"><details class="more"><summary>About these rules</summary><p>The eight rules are written for this page, and each one is modelled on a control in my own systems, named beside its answer. The signing key is made in this browser and never leaves it.</p></details></div>
   </div>
-  </div></div>
+  </div>
 
 </section>
 
@@ -133,7 +177,7 @@
       <p>You can try the consumer product at <a href="https://helpinplainsight.com">helpinplainsight.com</a>.</p></details>
     </div>
     <figure class="chapter-fig">
-      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d1-t"><title id="d1-t">A document's quote passes the grounding guard; a quote the document does not contain is removed.</title>
+      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d1-t"><title id="d1-t">A document’s quote passes the grounding guard; a quote the document does not contain is removed.</title>
         <rect class="box" x="24" y="40" width="190" height="300" rx="3"/>
         <text x="40" y="70" class="dim">Document</text>
         <line class="line" x1="40" y1="100" x2="196" y2="100"/><line class="line" x1="40" y1="124" x2="180" y2="124"/>
@@ -151,7 +195,7 @@
       </svg>
     </figure>
     <div class="doc-strip" role="group" aria-label="The documents the controls read">
-      <figure class="doc-card"><img src="/img/doc-contract.webp" alt="An open service contract with a ruler under one line and a yellow flag on the page edge." width="1024" height="688" loading="lazy" decoding="async"></figure>
+      <figure class="doc-card" data-travel="24"><img src="/img/doc-contract.webp" alt="An open service contract with a ruler under one line and a yellow flag on the page edge." width="1024" height="688" loading="lazy" decoding="async"></figure>
     <video class="mat-loop" poster="/img/desk-1440.webp" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
     <div class="tiles">
       <figure class="tile"><p class="tile-n">0</p><p class="tile-l">findings invented in 21 completed test agreements</p><p class="tile-s">Marque scorecard</p></figure>
@@ -172,7 +216,7 @@
       <p>Small, low-risk agent work can run alone inside limits written down in advance. Each order costs $5 or less and finishes inside 45 minutes, and the day stops at ten orders or $60. A separate check must pass each result before it counts as done.</p></details>
     </div>
     <figure class="chapter-fig">
-      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d2-t"><title id="d2-t">A request meets the policy, waits at a hold, and a person's signature is written into the record.</title>
+      <svg class="diagram" viewBox="0 0 640 380" role="img" aria-labelledby="d2-t"><title id="d2-t">A request meets the policy, waits at a hold, and a person’s signature is written into the record.</title>
         <rect class="box" x="24" y="150" width="104" height="60" rx="3"/><text x="76" y="185" text-anchor="middle">Request</text>
         <path class="line" d="M128 180 H168"/>
         <rect class="box" x="168" y="150" width="104" height="60" rx="3"/><text x="220" y="185" text-anchor="middle">Policy</text>
@@ -299,7 +343,7 @@
       <p>The work is twelve months old and has not yet run inside an enterprise customer.</p></details>
     </div>
     <div class="tiles">
-      <figure class="tile"><p class="tile-n">160</p><p class="tile-l">sites and products live</p><p class="tile-s">each loaded 27 Nov 2026</p></figure>
+      <figure class="tile"><p class="tile-n">160</p><p class="tile-l" data-travel="14">sites and products live</p><p class="tile-s">each loaded 27 Nov 2026</p></figure>
       <details class="more more-tiles"><summary>More numbers</summary><div class="tiles">
       <figure class="tile"><p class="tile-n">24,172</p><p class="tile-l">commits in twelve months</p><p class="tile-s">git history</p></figure></div></details>
     </div>
@@ -324,7 +368,7 @@
     <div class="close-body">
       <p>Email nilehagen@gmail.com and I’ll reply the same day. Before software I ran a bookstore in Portland for eleven years and developed real estate for six, and the two-page resume has the rest.</p>
     </div>
-    <div class="doors">
+    <div class="doors" data-travel="16">
       <a class="btn btn-go" href="mailto:nilehagen@gmail.com">Email Nile</a>
       <a class="btn" href="/nile-hagen-resume.pdf">Download the Resume</a>
       <a class="btn" href="https://github.com/MeeshaBear1">See the Public Code</a>

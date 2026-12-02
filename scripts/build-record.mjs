@@ -1,7 +1,9 @@
-// build-record.mjs: signs entry 1 of the gate at build time and writes it into index.html, so the page shows a
-// finished record with JavaScript off. Run: node scripts/build-record.mjs   (Node 20 or newer, no dependencies)
-// It reads the same gate.js the browser runs, so the static record and the live one cannot drift apart.
-import { readFile, writeFile } from 'node:fs/promises';
+// build-record.mjs: signs the page's example record at build time. Entry 1 goes into index.html, so the console shows
+// a finished record with JavaScript off, and the first four entries go to media/seal/record.json, which the seal script
+// strikes into the seals (scripts/seal/build-seal.mjs). Run: node scripts/build-record.mjs   (Node 20 or newer)
+// It reads the same gate.js the browser runs, so the static record, the seals and the live gate cannot drift apart.
+// The times are fixed, so the hashes are the same on every run; only the signatures change with the key.
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { REQUESTS, decide, makeSigner, Ledger, verifyRecord } from '../js/gate.js';
@@ -12,13 +14,21 @@ const LABELS = { allow: 'Allowed', deny: 'Refused', hold: 'Held for a person' };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const short = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
 
+// The order the seals show: a refusal, a read, a payment held for a person, a destructive statement held for a person.
+const KEYS = ['secret', 'read', 'refund', 'drop'];
+const AT = ['2026-12-02T17:00:01.000Z', '2026-12-02T17:00:04.000Z', '2026-12-02T17:00:09.000Z', '2026-12-02T17:00:13.000Z'];
+const ledger = new Ledger(await makeSigner());
+for (const [i, key] of KEYS.entries()) {
+  const request = REQUESTS.find((r) => r.key === key);
+  await ledger.append(request, decide(request), AT[i]);
+}
+if (await ledger.verify()) throw new Error('the example record does not verify');
+const record = await ledger.export();
+if (await verifyRecord(record)) throw new Error('the exported example record does not verify offline');
+
 const request = REQUESTS.find((r) => r.key === 'secret');
 const verdict = decide(request);
-const ledger = new Ledger(await makeSigner());
-const entry = await ledger.append(request, verdict);
-if (await ledger.verify()) throw new Error('the example record does not verify');
-if (await verifyRecord(await ledger.export())) throw new Error('the exported example record does not verify offline');
-
+const entry = ledger.entries[0];
 const verdictHtml = `
         <p class="gate-ask">${esc(request.agent)} asks: ${esc(request.label)}</p>
         <p class="gate-decision">${LABELS[verdict.decision]}</p>
@@ -39,4 +49,6 @@ swap('VERDICT', verdictHtml);
 swap('ROWS', rowHtml);
 html = html.replace(/(<div class="gate-verdict" data-gate-verdict)( data-decision="\w+")?/, `$1 data-decision="${verdict.decision}"`);
 await writeFile(file, html);
-console.log(`signed entry ${entry.seq} (${verdict.decision}) with ${(await ledger.export()).alg}; index.html updated`);
+await mkdir(join(root, 'media', 'seal'), { recursive: true });
+await writeFile(join(root, 'media', 'seal', 'record.json'), JSON.stringify(record, null, 1) + '\n');
+console.log(`signed entries 1-${record.entries.length} with ${record.alg}; entry 1 ${entry.hash}; index.html and media/seal/record.json updated`);
