@@ -37,7 +37,8 @@ const first = await shoot(browser, 1440, 900, 2, 0);
 await sharp(first).webp({ quality: 82 }).toFile(out('seal-2880.webp'));
 await sharp(first).resize(1440).webp({ quality: 82 }).toFile(out('seal-1440.webp'));
 await sharp(await shoot(browser, 390, 844, 3, 0)).webp({ quality: 80 }).toFile(out('seal-phone.webp'));
-const chain = await shoot(browser, 1440, 900, 2, 0.9);
+// 0.85: the tamper has settled (0.8) and the console sheet has not yet reached the bottom edge of the frame.
+const chain = await shoot(browser, 1440, 900, 2, 0.85);
 await sharp(chain).webp({ quality: 82 }).toFile(out('seal-chain-2880.webp'));
 await sharp(chain).resize(1440).webp({ quality: 82 }).toFile(out('seal-chain-1440.webp'));
 await browser.close();

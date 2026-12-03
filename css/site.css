@@ -62,7 +62,7 @@ p { margin: 0; max-width: 62ch; text-wrap: pretty; hyphens: manual; }
 .dock-menu[hidden] { display: none; }
 .dock-menu a { width: 100%; }
 
-.pill { position: fixed; z-index: 29; top: var(--s4); left: 50%; translate: -50% 0; display: none; align-items: center; justify-content: center; min-width: 14rem; min-height: 2.75rem; padding: 0 var(--s5); background: var(--ground-2); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lamp); font: 700 .8125rem/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; }
+.pill { position: fixed; z-index: 29; top: calc(var(--s4) + .9rem); left: 50%; translate: -50% 0; display: none; align-items: center; justify-content: center; font: 700 .75rem/1 var(--font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--ink); text-shadow: 0 1px 2px rgb(0 0 0 / .8), 0 0 18px rgb(0 0 0 / .6); pointer-events: none; }
 .pill.is-on { display: flex; }
 .pill-label { display: block; }
 
@@ -98,7 +98,7 @@ p { margin: 0; max-width: 62ch; text-wrap: pretty; hyphens: manual; }
 .gate-record-wrap { overflow-x: auto; padding: 0 var(--s4); }
 .gate-record-wrap:focus-visible { outline-offset: -3px; }
 .gate-record { width: 100%; border-collapse: collapse; font-size: .8125rem; table-layout: fixed; min-width: 40rem; }
-.gate-record th:nth-child(1) { width: 5%; } .gate-record th:nth-child(2) { width: 13%; } .gate-record th:nth-child(3) { width: 15%; } .gate-record th:nth-child(4) { width: 15%; } .gate-record th:nth-child(5) { width: 11%; } .gate-record th:nth-child(6) { width: 14%; } .gate-record th:nth-child(7) { width: 14%; } .gate-record th:nth-child(8) { width: 14%; }
+.gate-record th:nth-child(1) { width: 6%; } .gate-record th:nth-child(2) { width: 13%; } .gate-record th:nth-child(3) { width: 15%; } .gate-record th:nth-child(4) { width: 15%; } .gate-record th:nth-child(5) { width: 11%; } .gate-record th:nth-child(6) { width: 14%; } .gate-record th:nth-child(7) { width: 14%; } .gate-record th:nth-child(8) { width: 14%; }
 .gate-record caption { text-align: left; padding: var(--s4) 0 var(--s2); font-size: .8125rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 .gate-record th { text-align: left; font-weight: 700; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); padding: var(--s2) var(--s3) var(--s2) 0; border-bottom: 1px solid var(--rule); white-space: nowrap; }
 .gate-record td { padding: var(--s2) var(--s3) var(--s2) 0; border-bottom: 1px solid color-mix(in srgb, var(--rule) 55%, transparent); vertical-align: baseline; overflow-wrap: anywhere; }
@@ -339,8 +339,8 @@ p { margin: 0; max-width: 62ch; text-wrap: pretty; hyphens: manual; }
 .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] .beat-body { grid-column: 10 / -1; }
 .stage.is-scroll:not(.is-still) .beat[data-beat="chain"] { --b: var(--b2); align-content: start; }
 .stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] { --b: var(--b3); align-content: start; }
-.stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] .mono.is-fail { opacity: 0; }
-.stage.is-scroll.is-broken:not(.is-still) .beat[data-beat="tamper"] .mono.is-fail { opacity: 1; transition: opacity .4s var(--ease-out); }
+.stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] .is-fail { opacity: 0; }
+.stage.is-scroll.is-broken:not(.is-still) .beat[data-beat="tamper"] .is-fail { opacity: 1; transition: opacity .4s var(--ease-out); }
 .stage.is-scroll:not(.is-still) .seal-labels { display: block; position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0; list-style: none; pointer-events: none; opacity: var(--labels, 0); }
 .seal-labels li { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 2px; white-space: nowrap; font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .seal-labels .mono { font-family: var(--font-hash); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
@@ -363,4 +363,46 @@ p { margin: 0; max-width: 62ch; text-wrap: pretty; hyphens: manual; }
   .stage.is-scroll:not(.is-still) .stage-title { translate: 0 calc((1 - var(--hero, 1)) * -4svh); }
   .stage.is-scroll:not(.is-still) .beat { align-content: space-between; padding-top: 5.5rem; padding-bottom: var(--s6); }
   .beat-body p { font-size: 1.0625rem; }
+}
+
+/* The headline sits where the window light falls off toward the desk edge: a shade in the same direction as the photograph's own fall-off, so white type reads over the bright grid. It fades with the first screen. */
+.stage-hero::before { content: ""; position: absolute; z-index: 2; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(2 10 8 / .72) 0, rgb(2 10 8 / .5) 28%, rgb(2 10 8 / .16) 46%, rgb(2 10 8 / 0) 58%); }
+.stage.is-scroll:not(.is-still) .stage-hero::before { opacity: var(--hero, 1); }
+@media (max-aspect-ratio: 3/4) {
+  .stage-hero::before { background: linear-gradient(180deg, rgb(2 10 8 / .74) 0, rgb(2 10 8 / .5) 26%, rgb(2 10 8 / .14) 42%, rgb(2 10 8 / 0) 52%); }
+}
+
+/* The record's first column: right-aligned figures with room before the time. */
+.gate-record th:first-child, .gate-record td:first-child { padding-right: var(--s4); text-align: right; font-variant-numeric: tabular-nums; }
+/* Rows after a break are never checked: the verifier stops at the first broken link. */
+.gate-record tr[data-unreached] td { color: var(--ink-2); opacity: .6; }
+.gate-record tr[data-unreached] td[data-decision] { color: var(--ink-2); }
+/* On a wide screen the eight requests stand open beside the verdict; the summary only matters on a phone. */
+@media (min-width: 62.01rem) { .gate-requests > .more > summary { display: none; } }
+/* Seal 4's label says it was never reached once entry 3 breaks. */
+.seal-unreached { display: none; color: var(--ink-2); font-weight: 600; }
+.stage.is-broken .seal-unreached { display: block; }
+.stage.is-broken .seal-labels li[data-seal-label="4"] > :not(.seal-unreached) { opacity: .5; }
+
+/* A phone reads the record as cards: every field labelled, the hash, the signature and the rewrite all in reach. */
+@media (max-width: 47.99rem) {
+  .gate-record-wrap { overflow: visible; padding: 0 var(--s3); }
+  .gate-record { min-width: 0; table-layout: auto; font-size: .875rem; }
+  .gate-record thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gate-record tbody { display: grid; gap: var(--s2); padding-bottom: var(--s3); }
+  .gate-record tr { display: grid; padding: var(--s3); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--ground); }
+  .gate-record td, .gate-record td:first-child { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); column-gap: var(--s3); align-items: baseline; padding: 3px 0; border: 0; text-align: left; }
+  .gate-record td::before, .gate-record td.mono::before { content: attr(data-label); font: 700 .6875rem/1.4 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+  .gate-record td.mono[data-hex]::after { content: attr(data-hex); }
+  .gate-record td:last-child { grid-template-columns: minmax(0, 1fr); padding-top: var(--s2); }
+  .gate-record td:last-child::before { display: none; }
+  .gate-rewrite { width: 100%; }
+  .gate-record tr[data-broken] { border-color: var(--fail); background: color-mix(in srgb, var(--fail) 16%, var(--ground)); }
+  .gate-record tr[data-broken] td { background: none; }
+  /* The check marker lights the whole card, not each field inside it. */
+  [data-gate-record] tr.is-checking { background: color-mix(in srgb, var(--accent) 16%, var(--ground)); }
+  [data-gate-record] tr.is-checking td { background: none; }
+  /* Past the first screen a band sits behind the menu, so it never lands on the console's words. */
+  .is-banded .dock::before { content: ""; position: fixed; z-index: -1; inset: 0 0 auto; height: calc(var(--s4) * 2 + 2.75rem); background: var(--ground-2); border-bottom: 1px solid var(--rule); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
+  html.is-banded { scroll-padding-top: 6rem; }
 }

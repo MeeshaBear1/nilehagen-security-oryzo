@@ -1,6 +1,6 @@
 // gate-ui.js: wires the gate to the page. Every string the reader sees is in LABELS or in gate.js.
 // The page renders a finished example record without JavaScript; this script replaces it with a live one.
-import { REQUESTS, decide, makeSigner, Ledger, verifyRecord } from './gate.js';
+import { REQUESTS, EXAMPLE, decide, makeSigner, Ledger, verifyRecord } from './gate.js';
 
 const LABELS = {
   allow: 'Allowed',
@@ -31,6 +31,11 @@ export async function mountGate(root) {
   let ledger = new Ledger(signer);
   const edited = new Set();
   algOut.textContent = signer.alg;
+  // Each cell carries its column's name from the header row, so a phone can show a row as a labelled card.
+  const heads = [...root.querySelectorAll('[data-gate-record] thead th')].map((th) => th.textContent.trim());
+  // The eight requests stand open on a wide screen; on a phone they fold under "Pick another".
+  const pick = list.closest('details');
+  if (pick && matchMedia('(max-width: 62rem)').matches) pick.open = false;
 
   function renderRecord() {
     body.replaceChildren();
@@ -57,13 +62,17 @@ export async function mountGate(root) {
       });
       cell.append(b);
       tr.append(cell);
+      [...tr.cells].forEach((td, i) => td.setAttribute('data-label', heads[i] ?? ''));
       body.append(tr);
     }
   }
 
-  function say(text, tone = 'info') {
+  // The status sits under About this record; anything the reader's own action produces opens it, so a check's verdict
+  // is never folded away.
+  function say(text, tone = 'info', show = true) {
     status.dataset.tone = tone;
     status.textContent = text;
+    if (show) status.closest('details')?.setAttribute('open', '');
   }
 
   function showVerdict(request, v, entry) {
@@ -92,9 +101,9 @@ export async function mountGate(root) {
     }
   }
 
-  async function ask(request) {
+  async function ask(request, at) {
     const v = decide(request);
-    const entry = await ledger.append(request, v);
+    const entry = await ledger.append(request, v, at);
     renderRecord();
     showVerdict(request, v, entry);
     const row = $(body, `tr[data-seq="${entry.seq}"]`);
@@ -113,12 +122,18 @@ export async function mountGate(root) {
 
   $(root, '[data-gate-check]').addEventListener('click', async () => {
     const broken = await ledger.verify();
-    body.querySelectorAll('tr').forEach((tr) => delete tr.dataset.broken);
+    body.querySelectorAll('tr').forEach((tr) => { delete tr.dataset.broken; delete tr.dataset.unreached; });
     if (!ledger.entries.length) return say('The record is empty. Send a request through the gate first.');
     if (!broken) return say(`Every link holds: ${ledger.entries.length} entries, signed with ${signer.alg} in this browser.`, 'ok');
     const tr = $(body, `tr[data-seq="${broken.seq}"]`);
     if (tr) tr.dataset.broken = 'true';
-    say(`Broken at entry ${broken.seq}: ${broken.reason}.`, 'fail');
+    // The check stops at the first broken entry, so nothing after it was read.
+    const last = ledger.entries.length;
+    body.querySelectorAll('tr').forEach((r) => { if (+r.dataset.seq > broken.seq) r.dataset.unreached = 'true'; });
+    const rest = last > broken.seq
+      ? ` The check stops there, so ${last === broken.seq + 1 ? `entry ${last} is` : `entries ${broken.seq + 1} to ${last} are`} not reached.`
+      : '';
+    say(`Broken at entry ${broken.seq}: ${broken.reason}.${rest}`, 'fail');
   });
 
   $(root, '[data-gate-download]').addEventListener('click', async () => {
@@ -145,7 +160,7 @@ export async function mountGate(root) {
   });
 
   root.dataset.live = 'true';
-  // The first screen opens on a refusal, signed, so the claim is visible before any click.
-  await ask(REQUESTS.find((r) => r.key === 'secret'));
-  say('Pick a request. Then rewrite any past entry and check the record.');
+  // The console opens on entry 1 of the example record, at its pinned time, so its hash is the one struck on seal 1.
+  await ask(REQUESTS.find((r) => r.key === EXAMPLE[0].key), EXAMPLE[0].at);
+  say('Pick a request. Then rewrite any past entry and check the record.', 'info', false);
 }

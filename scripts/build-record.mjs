@@ -6,7 +6,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { REQUESTS, decide, makeSigner, Ledger, verifyRecord } from '../js/gate.js';
+import { REQUESTS, EXAMPLE, decide, makeSigner, Ledger, verifyRecord } from '../js/gate.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const file = join(root, 'index.html');
@@ -15,12 +15,10 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const short = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
 
 // The order the seals show: a refusal, a read, a payment held for a person, a destructive statement held for a person.
-const KEYS = ['secret', 'read', 'refund', 'drop'];
-const AT = ['2026-12-02T17:00:01.000Z', '2026-12-02T17:00:04.000Z', '2026-12-02T17:00:09.000Z', '2026-12-02T17:00:13.000Z'];
 const ledger = new Ledger(await makeSigner());
-for (const [i, key] of KEYS.entries()) {
+for (const { key, at } of EXAMPLE) {
   const request = REQUESTS.find((r) => r.key === key);
-  await ledger.append(request, decide(request), AT[i]);
+  await ledger.append(request, decide(request), at);
 }
 if (await ledger.verify()) throw new Error('the example record does not verify');
 const record = await ledger.export();
@@ -35,11 +33,15 @@ const verdictHtml = `
         <p class="gate-why">${esc(verdict.why)}</p>
         <p class="gate-rule">Rule ${esc(verdict.rule)}, modelled on ${esc(verdict.source)}. Signed as entry ${entry.seq}.</p>
         `;
+let html = await readFile(file, 'utf8');
+// Each cell carries its column's name, read from the page's own header row, so a phone can show the row as a card.
+const heads = [...html.match(/<thead>([\s\S]*?)<\/thead>/)[1].matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
+if (heads.length !== 8) throw new Error(`the record header has ${heads.length} columns, the row has 8`);
+const L = (i) => ` data-label="${esc(heads[i])}"`;
 const rowHtml = `
-            <tr data-seq="${entry.seq}"><td>${entry.seq}</td><td>${entry.at.slice(11, 19)}</td><td>${esc(entry.agent)}</td><td>${esc(entry.action)}</td><td data-decision="${entry.decision}">${LABELS[entry.decision]}</td><td class="mono" title="${entry.hash}">${short(entry.hash)}</td><td class="mono" title="${entry.sig}">${short(entry.sig)}</td><td></td></tr>
+            <tr data-seq="${entry.seq}"><td${L(0)}>${entry.seq}</td><td${L(1)}>${entry.at.slice(11, 19)}</td><td${L(2)}>${esc(entry.agent)}</td><td${L(3)}>${esc(entry.action)}</td><td${L(4)} data-decision="${entry.decision}">${LABELS[entry.decision]}</td><td${L(5)} class="mono" title="${entry.hash}">${short(entry.hash)}</td><td${L(6)} class="mono" title="${entry.sig}">${short(entry.sig)}</td><td${L(7)}></td></tr>
             `;
 
-let html = await readFile(file, 'utf8');
 const swap = (name, body) => {
   const re = new RegExp(`(<!--GATE:${name}-->)[\\s\\S]*?(<!--/GATE:${name}-->)`);
   if (!re.test(html)) throw new Error(`marker GATE:${name} not found in index.html`);

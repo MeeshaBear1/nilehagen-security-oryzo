@@ -9,13 +9,14 @@
 // Added, all read from the manifest so a build changes data, not this file:
 //   camera / tracks  may be { wide: [...], narrow: [...] }; narrow applies below `narrowBelow` (width / height).
 //   tracks           { <object name>: keys } with keys [{ at, pos, rot (degrees, XYZ), ease? }]: objects move on the
-//                    same pure timeline as the camera.
+//                    same pure timeline as the camera. ease 'smooth' on every key runs one monotone cubic through them all.
 //   mood             { <name>: [[at, value, ease?], ...] }: scalars on the timeline (light, opacity, a swap).
 //                    'key', 'rim' and 'env' drive the lights and the environment; the rest go to the hooks.
 //   env              an equirectangular .hdr for reflections, with `envRotation` in degrees.
 //   key / rim        directional lights { pos, color, shadow? }; one key light for every part, as the shelf asks.
 //   slots[].after    the slot loads once progress first passes this value, so the first view stays light.
-//   up, tone, exposure, shadows.
+//   up, tone, exposure, shadows, shadowType ('pcf' honours shadow.radius; the default soft map ignores it).
+//   ambient          { sky, ground, intensity }: a hemisphere light; mood 'ambient' scales it on the timeline.
 // Hooks (opts): setup(ctx) after the first slots load; loaded(ctx, slot, object) for each slot; frame(ctx) before each
 // render; dom(p, mood, narrow) on every scroll, before and after the scene is live, for type and labels.
 
@@ -31,19 +32,46 @@ function segment(keys, p, at = (k) => k.at, ease = (k) => k.ease) {
   if (q <= at(keys[0])) return [keys[0], keys[0], 0];
   for (let k = 1; k < keys.length; k++) {
     const a = keys[k - 1], b = keys[k];
-    if (q <= at(b)) return [a, b, (EASE[ease(b)] ?? EASE.linear)(at(b) > at(a) ? (q - at(a)) / (at(b) - at(a)) : 1)];
+    if (q <= at(b)) {
+      const s = at(b) > at(a) ? (q - at(a)) / (at(b) - at(a)) : 1;
+      return [a, b, (EASE[ease(b)] ?? EASE.linear)(s), k, s];
+    }
   }
   const z = keys[keys.length - 1];
   return [z, z, 0];
 }
 
+// ease 'smooth': a monotone cubic (PCHIP) through every key of the timeline, so velocity carries across keys with no
+// jump. A key between two moves the same way is passed through; a hold, a turning point and the first and last keys
+// are reached at rest; nothing overshoots a key. Per-segment eases each start or stop at their own speed, and the
+// jump in speed where two of them meet showed as a pop in the turn.
+function pchip(keys, k, s, get) {
+  const n = keys.length, T = (i) => keys[i].at, h = (i) => T(i + 1) - T(i);
+  return get(keys[k - 1]).map((_, c) => {
+    const V = (i) => get(keys[i])[c];
+    const d = (i) => (h(i) > 0 ? (V(i + 1) - V(i)) / h(i) : 0);
+    const m = (i) => {
+      if (i <= 0 || i >= n - 1) return 0;
+      const d0 = d(i - 1), d1 = d(i);
+      if (d0 * d1 <= 0) return 0;
+      const w1 = 2 * h(i) + h(i - 1), w2 = h(i) + 2 * h(i - 1);
+      return (w1 + w2) / (w1 / d0 + w2 / d1);
+    };
+    const H = h(k - 1), s2 = s * s, s3 = s2 * s;
+    return (2 * s3 - 3 * s2 + 1) * V(k - 1) + (s3 - 2 * s2 + s) * H * m(k - 1) + (3 * s2 - 2 * s3) * V(k) + (s3 - s2) * H * m(k);
+  });
+}
+
 export function cameraAt(keys, p) {
-  const [a, b, t] = segment(keys, p);
+  const [a, b, t, k, s] = segment(keys, p);
+  if (b.ease === 'smooth' && k) return { pos: pchip(keys, k, s, (x) => x.pos), target: pchip(keys, k, s, (x) => x.target), fov: lerp(a.fov, b.fov, s) };
   return { pos: lerp3(a.pos, b.pos, t), target: lerp3(a.target, b.target, t), fov: lerp(a.fov, b.fov, t) };
 }
 export function trackAt(keys, p) {
-  const [a, b, t] = segment(keys, p);
-  return { pos: lerp3(a.pos, b.pos, t), rot: lerp3(a.rot ?? [0, 0, 0], b.rot ?? [0, 0, 0], t) };
+  const [a, b, t, k, s] = segment(keys, p);
+  const rot = (x) => x.rot ?? [0, 0, 0];
+  if (b.ease === 'smooth' && k) return { pos: pchip(keys, k, s, (x) => x.pos), rot: pchip(keys, k, s, rot) };
+  return { pos: lerp3(a.pos, b.pos, t), rot: lerp3(rot(a), rot(b), t) };
 }
 export function moodAt(mood, p) {
   const out = {};
@@ -75,7 +103,7 @@ export async function mountStage(root, opts = {}) {
   }
 
   const canvas = root.querySelector('canvas');
-  let THREE, renderer, scene, camera, key, rim, raf = 0, near = false, dead = false, started = null, loader;
+  let THREE, renderer, scene, camera, key, rim, hemi, raf = 0, near = false, dead = false, started = null, loader;
   const pending = [];
   const narrowNow = () => innerWidth / Math.max(1, innerHeight) < (manifest.narrowBelow ?? 0.75);
   const progress = () => { const r = root.getBoundingClientRect(), travel = r.height - innerHeight; return clamp(travel > 0 ? -r.top / travel : 0); };
@@ -111,7 +139,8 @@ export async function mountStage(root, opts = {}) {
     if (mood.key != null) key.intensity = mood.key;
     if (rim && mood.rim != null) rim.intensity = mood.rim;
     if (mood.env != null) scene.environmentIntensity = mood.env;
-    opts.frame?.({ THREE, scene, camera, renderer, p, mood, narrow, root });
+    if (hemi && mood.ambient != null) hemi.intensity = mood.ambient;
+    opts.frame?.({ THREE, scene, camera, renderer, p, mood, narrow, root, key, rim });
     renderer.render(scene, camera);
     const m = renderer.info.memory;
     Object.assign(s, { progress: p, camera: c, drawn: s.drawn + 1, geometries: m.geometries, textures: m.textures });
@@ -161,13 +190,13 @@ export async function mountStage(root, opts = {}) {
     if (manifest.tone === 'aces') renderer.toneMapping = THREE.ACESFilmicToneMapping;
     if (manifest.tone === 'neutral') renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = manifest.exposure ?? 1;
-    if (manifest.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
+    if (manifest.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = manifest.shadowType === 'pcf' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; }
     scene = new THREE.Scene();
     if (manifest.background) scene.background = new THREE.Color(manifest.background);
     const L = { pos: [3, 5, 4], color: '#fff4e6', intensity: 2.2, ...manifest.key };
     key = light(L);
     if (manifest.rim) rim = light(manifest.rim);
-    if (manifest.ambient) scene.add(new THREE.HemisphereLight(manifest.ambient.sky, manifest.ambient.ground, manifest.ambient.intensity));
+    if (manifest.ambient) scene.add(hemi = new THREE.HemisphereLight(manifest.ambient.sky, manifest.ambient.ground, manifest.ambient.intensity));
     camera = new THREE.PerspectiveCamera(pick(manifest.camera, narrowNow())[0].fov, 1, 0.05, 500);
     if (manifest.up) camera.up.set(...manifest.up);
     if (hdr) {

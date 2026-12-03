@@ -1,12 +1,14 @@
 // build-seal.mjs: makes the seals and their light from data, so every asset on the stage can be made again.
-//   node scripts/seal/build-seal.mjs [--hdri <path to studio_small_09_1k.hdr>]
+//   node scripts/seal/build-seal.mjs [--hdri <studio_small_09_1k.hdr>] [--plate <the 4K mat photograph>]
 // Reads media/seal/record.json (written by scripts/build-record.mjs from js/gate.js) and writes:
 //   media/seal/seal.glb    entry 1's seal and its contact shadow (the first screen)
 //   media/seal/chain.glb   entries 2 to 4, and entry 3 a second time with its decision rewritten (the tamper)
-//   media/seal/env.hdr     Poly Haven's studio_small_09 (CC0), warmed toward the lamp and halved, for reflections
-// The body is a three.js LatheGeometry turned from a profile with filleted edges; the face, the knurl and the contact
-// shadow are rasterised here (sharp renders the engraving as SVG in Cascadia Mono, SIL OFL), turned into height,
-// normal, roughness and anisotropy maps, and written into the GLB by three's GLTFExporter.
+//   media/seal/env.hdr     Poly Haven's studio_small_09 (CC0), graded, warmed toward the sun and halved, for reflections
+//   media/seal/blue-noise.png, img/plate-3600.webp, img/desk-room.webp
+// The body is two three.js LatheGeometry pieces turned from a filleted profile, welded to a knurl built as real teeth.
+// The face and the contact shadow are rasterised here (sharp renders the engraving as SVG in Cascadia Mono, SIL OFL),
+// turned into height, normal, roughness and anisotropy maps, and written into the GLB by three's GLTFExporter. Each
+// seal's node carries what it strikes (extras.struck), which scripts/check-seals.mjs holds to the gate.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,8 +24,10 @@ const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? proces
 
 // ---- Dimensions (1 unit = 40 mm: an 80 mm seal, 12 mm thick) -------------------------------------------------------
 const R = 1, T = 0.3, CH = 0.04, RF = R - CH;       // outer radius, thickness, top chamfer, face radius
-const K0 = 0.075, K1 = T - CH - 0.05;              // knurl band, bottom and top
-const KN = 132;                                     // knurl pitches around the rim
+const KN = 132, PITCH = 2 * Math.PI * R / KN;      // knurl pitches around the rim, and one pitch in units
+const K0 = 0.075, K1 = K0 + 3 * PITCH;             // knurl band, bottom and top: three pitches tall
+const RK = R - 0.012, KD = 0.0095;                 // the knurl's root (the relief groove's radius) and its depth
+const SEG = 264;                                   // radial segments of the turned body, two per knurl pitch
 
 // ---- Raster helpers ---------------------------------------------------------------------------------------------------
 async function gray(svg, w, h = w, blur = 0) {
@@ -38,6 +42,16 @@ const webp = (data, w, h, ch, opt = { quality: 92 }) => sharp(Buffer.from(data.b
 const png = (data, w, h, ch) => sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength), { raw: { width: w, height: h, channels: ch } }).png({ compressionLevel: 9 }).toBuffer();
 let seed = 7;
 const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+// Smooth value noise over n cells, wrapping: variation across the face that has no centre, so no rings form round it.
+function noise2(n) {
+  const g = Array.from({ length: n * n }, rnd), at = (i, j) => g[(((j % n) + n) % n) * n + (((i % n) + n) % n)];
+  const s = (t) => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const fx = x * n, fy = y * n, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = s(fx - x0), ty = s(fy - y0);
+    const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * tx, bot = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx;
+    return top + (bot - top) * ty;
+  };
+}
 
 // Height to a tangent-space normal map (glTF convention: +X right, +Y up the image, +Z out).
 function normals(h, w, ht, strength) {
@@ -92,26 +106,30 @@ function scratchSVG(S, n) {
   return s + '</svg>';
 }
 
-// One face tile: height (engraving, face-turning rings, scratches) to normal, roughness, colour and anisotropy.
+// One face tile: height (engraving, face-turning rings, scratches) to normal, roughness, colour and anisotropy. The
+// colour map's alpha carries the cut as height (255 the face, 0 the floor of the cut), which the stage reads for
+// parallax relief; the material is opaque, so the alpha never reaches the screen as transparency.
 async function faceMaps(entry, S, decision) {
   const cut = await gray(faceSVG(entry, S, decision), S, S, S / 1600); // the cutter leaves a sloped wall
   const sc = await gray(scratchSVG(S, Math.round(S / 9)), S, S);
-  const h = new Float32Array(S * S), rough = new Uint8Array(S * S * 3), col = new Uint8Array(S * S * 3), an = new Uint8Array(S * S * 3);
+  const h = new Float32Array(S * S), rough = new Uint8Array(S * S * 3), col = new Uint8Array(S * S * 4), an = new Uint8Array(S * S * 3);
   const c = S / 2, pitch = S / 680; // a 0.12 mm feed, about three pixels at 2048
-  const chatter = Array.from({ length: 9 }, () => [rnd() * 40 + 6, rnd() * Math.PI * 2, rnd() * 0.5]);
+  const coarse = noise2(5), fine = noise2(19);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const i = y * S + x, dx = x - c + 0.5, dy = y - c + 0.5, r = Math.hypot(dx, dy), rho = r / c;
     const th = Math.atan2(dy, dx);
-    let band = 0; for (const [f, ph, a] of chatter) band += a * Math.sin(rho * f + ph);
-    const rings = Math.sin(2 * Math.PI * r / pitch + 0.6 * Math.sin(th * 3 + rho * 9)) * (0.5 + 0.25 * band);
+    const w = (coarse(x / S, y / S) - 0.5) * 0.7 + (fine(x / S, y / S) - 0.5) * 0.3; // handling wear, centreless
+    // The turning itself is left to the anisotropy below: its 0.12 mm feed is finer than a pixel at any distance the
+    // page shows, and drawn into height it beats against the mip levels into rings round the centre.
     const k = Math.min(1, cut[i] * 1.15);
-    h[i] = -2.6 * k + 0.14 * rings * (1 - k) - 0.5 * sc[i] * (1 - k);
+    h[i] = -2.6 * k - 0.5 * sc[i] * (1 - k);
     // Roughness (G) and metal (B): turned steel is satin, the cut floor is matte, a fresh scratch is brighter.
-    const g = 0.27 + 0.05 * rings + 0.04 * band + 0.25 * k - 0.08 * sc[i] * (1 - k);
+    const g = 0.24 + 0.06 * w + 0.25 * k - 0.08 * sc[i] * (1 - k);
     rough[i * 3] = 255; rough[i * 3 + 1] = Math.round(Math.min(1, Math.max(0.05, g)) * 255); rough[i * 3 + 2] = 255;
-    // Colour: steel, the cut floor darker where years of handling have left it.
-    const base = 196 + 6 * band - 58 * k;
-    col[i * 3] = Math.round(base * 0.985); col[i * 3 + 1] = Math.round(base * 0.99); col[i * 3 + 2] = Math.round(base);
+    // Colour: steel, the cut floor darker where years of handling have left it; alpha is the height for relief.
+    const base = 196 + 12 * w - 58 * k;
+    col[i * 4] = Math.round(base * 0.985); col[i * 4 + 1] = Math.round(base * 0.99); col[i * 4 + 2] = Math.round(base);
+    col[i * 4 + 3] = 1 + Math.round((1 - k) * 254); // never 0: WebP may rewrite the colour under a clear pixel
     // Anisotropy: along the turning, the circle through this point; weaker in the cuts, none at the centre.
     const tx = -Math.sin(th), ty = Math.cos(th), st = Math.min(1, rho / 0.05) * (1 - 0.7 * k);
     an[i * 3] = Math.round((tx * 0.5 + 0.5) * 255); an[i * 3 + 1] = Math.round((-ty * 0.5 + 0.5) * 255); an[i * 3 + 2] = Math.round(st * 255);
@@ -119,23 +137,12 @@ async function faceMaps(entry, S, decision) {
   return { normal: normals(h, S, S, 3.2), rough, col, an };
 }
 
-// The knurl: one tile of a diamond knurl, repeated KN times round the rim (crests and valleys as height).
-async function knurlMaps(W = 128) {
-  const H = W, h = new Float32Array(W * H);
-  const tri = (t) => Math.abs(((t % 1) + 1) % 1 - 0.5) * 2; // 0 at a valley, 1 at a crest
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const u = x / W, v = y / H;
-    h[y * W + x] = 9 * Math.min(1 - tri(u + v), 1 - tri(u - v)) ** 0.8;
-  }
-  return { normal: normals(h, W, H, 1.6), W, H };
-}
-
-// The contact shadow: dark at the rim's edge on the mat, gone within a few millimetres.
+// The contact shadow: dark where the rim meets the mat, gone within two or three millimetres.
 async function contactMap(S = 256) {
   const a = new Uint8Array(S * S * 4), c = S / 2, edge = R / 1.6; // the plane spans 3.2 units
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const r = Math.hypot(x - c + 0.5, y - c + 0.5) / c / edge; // 1 at the seal's rim
-    const v = r < 1 ? 0.9 : Math.exp(-((r - 1) / 0.035)) * 0.85 + Math.exp(-((r - 1) / 0.22)) * 0.25;
+    const v = r < 1 ? 0.95 : Math.exp(-((r - 1) / 0.018)) * 0.9 + Math.exp(-((r - 1) / 0.07)) * 0.22;
     a[(y * S + x) * 4 + 3] = Math.round(Math.min(1, v) * 255);
   }
   return a;
@@ -167,31 +174,54 @@ globalThis.FileReader = class {
 };
 
 // ---- Geometry ----------------------------------------------------------------------------------------------------------
-function fillet(pts, cx, cy, r, a0, a1, n = 6) {
+function fillet(pts, cx, cy, r, a0, a1, n = 10) {
   for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push(new THREE.Vector2(cx + r * Math.cos(a), cy + r * Math.sin(a))); }
 }
 function bodyGeometries() {
   const f = 0.008, d = Math.PI / 180;
-  // Lower body: bottom face (from the centre out), bottom chamfer, the land below the knurl.
+  // Lower body: bottom face (from the centre out), bottom chamfer, the land, ending in the relief groove at the knurl.
   const lo = [new THREE.Vector2(0.0001, 0), new THREE.Vector2(R - 0.035 - f, 0)];
-  fillet(lo, R - 0.035 - f, f, f, -90 * d, -45 * d, 4);
-  fillet(lo, R - f, 0.035 - f * 0.4, f, -45 * d, 0, 4);
-  lo.push(new THREE.Vector2(R, K0 - 0.012), new THREE.Vector2(R - 0.012, K0 - 0.004), new THREE.Vector2(R - 0.012, K0));
-  // Upper body: the relief groove above the knurl, the land, the top chamfer and its fillets, ending at the face.
-  const up = [new THREE.Vector2(R - 0.012, K1), new THREE.Vector2(R - 0.012, K1 + 0.004), new THREE.Vector2(R, K1 + 0.012), new THREE.Vector2(R, T - CH - f)];
-  fillet(up, R - f, T - CH - f, f, 0, 45 * d, 4);
-  fillet(up, RF - 0.001, T - f, f, 45 * d, 90 * d, 4);
+  fillet(lo, R - 0.035 - f, f, f, -90 * d, -45 * d);
+  fillet(lo, R - f, 0.035 - f * 0.4, f, -45 * d, 0);
+  lo.push(new THREE.Vector2(R, K0 - 0.012), new THREE.Vector2(RK, K0 - 0.004), new THREE.Vector2(RK, K0));
+  // Upper body: from the groove above the knurl, the land, the top chamfer and its fillets, ending at the face.
+  const up = [new THREE.Vector2(RK, K1), new THREE.Vector2(RK, K1 + 0.004), new THREE.Vector2(R, K1 + 0.012), new THREE.Vector2(R, T - CH - f)];
+  fillet(up, R - f, T - CH - f, f, 0, 45 * d);
+  fillet(up, RF - 0.001, T - f, f, 45 * d, 90 * d);
   up.push(new THREE.Vector2(RF - 0.002, T));
-  const lower = new THREE.LatheGeometry(lo, 256), upper = new THREE.LatheGeometry(up, 256);
-  // The knurl band: its own lathe, with u counting knurl pitches round the rim and v counting them up the band.
-  const band = new THREE.LatheGeometry([new THREE.Vector2(R - 0.004, K0), new THREE.Vector2(R - 0.004, K1)], 512);
-  const uv = band.attributes.uv, pos = band.attributes.position, pitch = 2 * Math.PI * R / KN;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * KN, (pos.getY(i) - K0) / pitch);
-  return { lower, upper, band };
+  return { lower: new THREE.LatheGeometry(lo, SEG), upper: new THREE.LatheGeometry(up, SEG), band: knurlGeometry() };
+}
+// The knurl as geometry: a diamond knurl is a lattice of four-sided pyramids, and on a grid a quarter of a pitch apart
+// every face is flat, so each grid square is split along the one diagonal that is a crease (a valley or a crest line).
+// The band starts and ends on the groove's radius, its even columns on the body's own vertices and its odd ones on the
+// chord between them, so it closes onto both lathes with no gap. No normals are written: the loader shades it flat,
+// which keeps every facet crisp, and the silhouette is the real teeth.
+function knurlGeometry() {
+  const C = KN * 4, ROWS = 12, pos = [], idx = [];
+  const tri = (t) => Math.abs(((t % 1) + 1) % 1 - 0.5) * 2; // 1 on a whole number, 0 halfway between
+  for (let j = 0; j <= ROWS; j++) {
+    const v = j / 4, ramp = Math.min(v, 3 - v) / 0.5;       // the teeth run out over the first and last half pitch
+    for (let i = 0; i < C; i++) {
+      const u = i / 4, th = 2 * Math.PI * i / C;
+      const h = Math.min(1 - tri(u + v), 1 - tri(u - v), ramp);
+      let r = RK + KD * Math.max(0, h);
+      if ((j === 0 || j === ROWS) && i % 2) r = RK * Math.cos(Math.PI / SEG); // on the lathe's chord
+      pos.push(Math.sin(th) * r, K0 + v * PITCH, Math.cos(th) * r);
+    }
+  }
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < C; i++) {
+    const a = j * C + i, b = j * C + (i + 1) % C, c = (j + 1) * C + i, e = (j + 1) * C + (i + 1) % C;
+    // Wound so the faces look outward (the same sense as three's LatheGeometry).
+    if ((i - j) % 2 === 0) idx.push(a, e, b, a, c, e); else idx.push(a, c, b, b, c, e);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
 }
 function faceGeometry(tile = null) {
   // A flat disc at the top, planar UVs (u along +x, v along +z, so the image's top row lies toward -z).
-  const g = new THREE.CircleGeometry(RF, 256);
+  const g = new THREE.CircleGeometry(RF, SEG);
   g.rotateX(-Math.PI / 2);
   g.translate(0, T, 0);
   const p = g.attributes.position, uv = g.attributes.uv;
@@ -211,19 +241,22 @@ function bodyMaterial() {
 async function build(name, seals, extra = []) {
   const scene = new THREE.Scene();
   const { lower, upper, band } = bodyGeometries();
-  const knurl = await knurlMaps();
-  const knurlMat = new THREE.MeshPhysicalMaterial({
-    name: 'knurled steel', color: new THREE.Color().setRGB(0.5, 0.505, 0.515), metalness: 1, roughness: 0.4,
-    normalMap: tex(await webp(knurl.normal, knurl.W, knurl.H, 3, { lossless: true }), 'image/webp', knurl.W, knurl.H, { repeat: true }),
-  });
+  const knurlMat = new THREE.MeshPhysicalMaterial({ name: 'knurled steel', color: new THREE.Color().setRGB(0.5, 0.505, 0.515), metalness: 1, roughness: 0.34 });
   const body = bodyMaterial();
   for (const s of seals) {
     const g = new THREE.Group();
     g.name = s.name;
+    // What this seal strikes, beside the engraving drawn from it: scripts/check-seals.mjs reads it back from the GLB
+    // and compares it with the gate, so a seal can never show a hash the console does not compute.
+    g.userData.struck = s.struck;
     g.add(Object.assign(new THREE.Mesh(lower, body), { name: `${s.name}-lower` }));
     g.add(Object.assign(new THREE.Mesh(upper, body), { name: `${s.name}-upper` }));
     g.add(Object.assign(new THREE.Mesh(band, knurlMat), { name: `${s.name}-knurl` }));
-    for (const fc of s.faces) g.add(Object.assign(new THREE.Mesh(faceGeometry(fc.tile), fc.material), { name: fc.name }));
+    for (const fc of s.faces) {
+      const m = Object.assign(new THREE.Mesh(faceGeometry(fc.tile), fc.material), { name: fc.name });
+      if (fc.struck) m.userData.struck = fc.struck;
+      g.add(m);
+    }
     scene.add(g);
   }
   for (const m of extra) scene.add(m);
@@ -250,7 +283,7 @@ async function build(name, seals, extra = []) {
 
 function faceMaterial(name, maps, S, Sa) {
   return Promise.all([
-    webp(maps.col, S, S, 3, { quality: 80 }), webp(maps.normal, S, S, 3, { quality: 86, smartSubsample: true }),
+    webp(maps.col, S, S, 4, { quality: 80, alphaQuality: 100 }), webp(maps.normal, S, S, 3, { quality: 86, smartSubsample: true }),
     webp(maps.rough, S, S, 3, { quality: 80 }), webp(maps.an, S, S, 3, { quality: 85 }),
   ]).then(([c, n, r, a]) => new THREE.MeshPhysicalMaterial({
     name, color: 0xffffff, metalness: 1, roughness: 1, anisotropy: 0.7,
@@ -261,10 +294,11 @@ function faceMaterial(name, maps, S, Sa) {
 
 // Tiles of a 2x2 atlas, each S/2: [maps for tile 0..3] into one set of images.
 function atlas(tiles, S) {
-  const H = S / 2, outp = { col: new Uint8Array(S * S * 3), normal: new Uint8Array(S * S * 3), rough: new Uint8Array(S * S * 3), an: new Uint8Array(S * S * 3) };
+  const H = S / 2, ch = { col: 4, normal: 3, rough: 3, an: 3 }, outp = {};
+  for (const [key, n] of Object.entries(ch)) outp[key] = new Uint8Array(S * S * n);
   tiles.forEach((t, k) => {
     const ox = (k % 2) * H, oy = Math.floor(k / 2) * H;
-    for (const key of Object.keys(outp)) for (let y = 0; y < H; y++) outp[key].set(t[key].subarray(y * H * 3, (y + 1) * H * 3), ((oy + y) * S + ox) * 3);
+    for (const [key, n] of Object.entries(ch)) for (let y = 0; y < H; y++) outp[key].set(t[key].subarray(y * H * n, (y + 1) * H * n), ((oy + y) * S + ox) * n);
   });
   return outp;
 }
@@ -278,30 +312,65 @@ const face1 = await faceMaterial('face, entry 1', await faceMaps(e1, S1), S1);
 const contact = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2).translate(0, 0.0015, 0),
   new THREE.MeshBasicMaterial({ name: 'contact shadow', color: 0x000000, transparent: true, depthWrite: false, map: tex(await png(await contactMap(), 256, 256, 4), 'image/png', 256, 256, { srgb: true }) }));
 contact.name = 'contact';
-await build('seal.glb', [{ name: 'seal-1', faces: [{ name: 'seal-1-face', material: face1 }] }], [contact]);
+const struck = (e, decision = e.decision) => ({ seq: e.seq, hash: e.hash, prev: e.prev, decision, rule: e.rule });
+await build('seal.glb', [{ name: 'seal-1', struck: struck(e1), faces: [{ name: 'seal-1-face', material: face1 }] }], [contact]);
 
-const SA = 2048, H = SA / 2;
-const tiles = [await faceMaps(e2, H), await faceMaps(e3, H), await faceMaps(e4, H), await faceMaps(e3, H, e3.decision === 'allow' ? 'deny' : 'allow')];
+const SA = 2048, H = SA / 2, rewritten = e3.decision === 'allow' ? 'deny' : 'allow';
+const tiles = [await faceMaps(e2, H), await faceMaps(e3, H), await faceMaps(e4, H), await faceMaps(e3, H, rewritten)];
 const faceA = await faceMaterial('face, entries 2 to 4', atlas(tiles, SA), SA);
 await build('chain.glb', [
-  { name: 'seal-2', faces: [{ name: 'seal-2-face', material: faceA, tile: [0, 0] }] },
-  { name: 'seal-3', faces: [{ name: 'seal-3-face', material: faceA, tile: [1, 0] }, { name: 'seal-3-face-rewritten', material: faceA, tile: [1, 1] }] },
-  { name: 'seal-4', faces: [{ name: 'seal-4-face', material: faceA, tile: [0, 1] }] },
+  { name: 'seal-2', struck: struck(e2), faces: [{ name: 'seal-2-face', material: faceA, tile: [0, 0] }] },
+  { name: 'seal-3', struck: struck(e3), faces: [{ name: 'seal-3-face', material: faceA, tile: [1, 0] },
+    // The tamper: entry 3's answer rewritten in place, with the hash it was struck with left as it was.
+    { name: 'seal-3-face-rewritten', material: faceA, tile: [1, 1], struck: struck(e3, rewritten) }] },
+  { name: 'seal-4', struck: struck(e4), faces: [{ name: 'seal-4-face', material: faceA, tile: [0, 1] }] },
 ]);
 
-// ---- Light: the HDRI, warmed toward the lamp in the mat photograph and halved to 512 by 256 ---------------------------
+// ---- Light: the HDRI, warmed toward the sun in the mat photograph and halved to 512 by 256 ----------------------------
+// The studio's dim walls are pushed further down, its white cyclorama keeps its own fall-off from bright to dim, and the
+// softboxes are taken down to about forty times the wall: polished steel seen face-on then reflects a dark room with a
+// graded light in it, not an even grey, and no single lamp flashes across the face as it turns. Below the horizon the
+// mat's own colour comes back, dimmer, as the bounce.
 const hdri = arg('--hdri', join(root, 'build', 'assets', 'studio_small_09_1k.hdr'));
 if (existsSync(hdri)) {
   const b = readFileSync(hdri);
   const src = new HDRLoader().setDataType(THREE.FloatType).parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
-  const W = src.width / 2, Hh = src.height / 2, warm = [1.0, 0.95, 0.88], px = new Float32Array(W * Hh * 3);
-  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
-    let s = 0; for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) s += src.data[((y * 2 + oy) * src.width + x * 2 + ox) * 4 + c];
-    px[(y * W + x) * 3 + c] = s / 4 * warm[c];
+  const W = src.width / 2, Hh = src.height / 2, warm = [1.0, 0.95, 0.88], mat = [0.78, 0.9, 0.7], px = new Float32Array(W * Hh * 3);
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    const rgb = [0, 1, 2].map((c) => { let s = 0; for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) s += src.data[((y * 2 + oy) * src.width + x * 2 + ox) * 4 + c]; return s / 4; });
+    const L = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    const g = (0.06 + 0.94 * L * L / (L * L + 4)) * 40 / (40 + L); // the dark end expanded, the lamps given a knee
+    const below = Math.min(1, Math.max(0, (y + 0.5) / Hh - 0.5) / 0.08);                                 // 0 above the horizon, 1 just under it
+    for (let c = 0; c < 3; c++) px[(y * W + x) * 3 + c] = rgb[c] * g * warm[c] * (1 - below + below * 0.35 * mat[c]);
   }
   writeFileSync(join(out, 'env.hdr'), rgbe(px, W, Hh));
   console.log(`env.hdr: ${W}x${Hh} from ${hdri}`);
 } else console.log(`env.hdr kept: no source at ${hdri}`);
+
+// ---- Blue noise: a 64 by 64 void-and-cluster tile for dithering the dark room's gradient, so it never bands ---------------
+{
+  const N = 64, n = N * N, sig = 1.9, lut = new Float32Array(n);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = Math.min(x, N - x), dy = Math.min(y, N - y); lut[y * N + x] = Math.exp(-(dx * dx + dy * dy) / (2 * sig * sig)); }
+  const on = new Uint8Array(n), E = new Float32Array(n), rank = new Uint16Array(n);
+  const splat = (p, s) => { const px = p % N, py = (p / N) | 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) E[y * N + x] += s * lut[((y - py + N) % N) * N + ((x - px + N) % N)]; };
+  const pick = (want, best) => { let k = -1, v = best ? -Infinity : Infinity; for (let i = 0; i < n; i++) if (on[i] === want && (best ? E[i] > v : E[i] < v)) { v = E[i]; k = i; } return k; };
+  seed = 11;
+  const ones = Math.round(n / 10);
+  for (let c = 0; c < ones;) { const p = Math.floor(rnd() * n); if (!on[p]) { on[p] = 1; splat(p, 1); c++; } }
+  for (;;) { // spread the starting points: move the tightest cluster into the largest void until nothing moves
+    const a = pick(1, true); on[a] = 0; splat(a, -1);
+    const v = pick(0, false); on[v] = 1; splat(v, 1);
+    if (v === a) break;
+  }
+  const start = on.slice(), Es = E.slice();
+  for (let r = ones - 1; r >= 0; r--) { const a = pick(1, true); on[a] = 0; splat(a, -1); rank[a] = r; }
+  on.set(start); E.set(Es);
+  for (let r = ones; r < n; r++) { const v = pick(0, false); on[v] = 1; splat(v, 1); rank[v] = r; }
+  const px = new Uint8Array(n);
+  for (let i = 0; i < n; i++) px[i] = Math.round((rank[i] + 0.5) / n * 255);
+  await sharp(Buffer.from(px), { raw: { width: N, height: N, channels: 1 } }).png({ compressionLevel: 9 }).toFile(join(out, 'blue-noise.png'));
+  console.log('media/seal/blue-noise.png written');
+}
 
 // Radiance HDR with run-length scanlines.
 function rgbe(px, W, Hh) {
@@ -329,15 +398,36 @@ function rgbe(px, W, Hh) {
   return Buffer.concat(parts);
 }
 
-// ---- The room: the same desk, out of focus and dimmed, a warm pool where the lamp falls behind the seal, and every
-// edge at the page ground, so the plane never shows an edge against the background --------------------------------------
-{
-  const W = 1440, Hh = 810;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}"><defs>
-    <radialGradient id="g" cx="50%" cy="40%" r="34%"><stop offset="0" stop-color="#ffb066" stop-opacity="0.26"/><stop offset="1" stop-color="#ffb066" stop-opacity="0"/></radialGradient>
-    <radialGradient id="v" cx="50%" cy="45%" r="50%"><stop offset="0.3" stop-color="#00090c" stop-opacity="0"/><stop offset="0.96" stop-color="#00090c" stop-opacity="1"/></radialGradient></defs>
-    <rect width="${W}" height="${Hh}" fill="url(#g)"/><rect width="${W}" height="${Hh}" fill="url(#v)"/></svg>`;
-  await sharp(join(root, 'img', 'desk-2880.webp')).resize(W, Hh).blur(26).linear(0.3, 0).modulate({ saturation: 0.75 })
-    .composite([{ input: Buffer.from(svg) }]).webp({ quality: 80 }).toFile(join(root, 'img', 'desk-room.webp'));
-  console.log('img/desk-room.webp written');
-}
+// ---- The plate: our overhead photograph of the mat on the walnut desk (media/SOURCES.md), sized for the stage --------
+// Three 4K finishes all measured p5 10 to 11 against the house floor of 15; the darkest levels are lifted along a toe
+// (0 to 9, 11 to 15, nothing above 36 moves), which opens the deepest shade without a scrim over the picture.
+const plate = arg('--plate', join(root, 'build', 'assets', 'plate', 'plate-4k-b.jpg'));
+if (existsSync(plate)) {
+  const PW = 3600, PH = 2700;
+  const { data } = await sharp(plate).resize(PW, PH).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < data.length; i++) { const v = data[i]; if (v < 36) data[i] = Math.round(v + 9 * (1 - v / 36) ** 2); }
+  // A shallow focus: sharp where the seal rests (u 0.53, v 0.58), softening toward the frame edges the way a lens
+  // focused on the coin would render the far ruler and the desk.
+  const soft = await sharp(data, { raw: { width: PW, height: PH, channels: 3 } }).blur(7).raw().toBuffer();
+  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+    const d = Math.hypot(x / PW - 0.53, (y / PH - 0.58) * 0.75), t = Math.min(1, Math.max(0, (d - 0.26) / 0.34));
+    const w = 0.9 * t * t * (3 - 2 * t), i = (y * PW + x) * 3;
+    for (let c = 0; c < 3; c++) data[i + c] = Math.round(data[i + c] + (soft[i + c] - data[i + c]) * w);
+  }
+  await sharp(data, { raw: { width: PW, height: PH, channels: 3 } }).webp({ quality: 82, effort: 6 }).toFile(join(root, 'img', 'plate-3600.webp'));
+  // The room beyond it: the walnut above the mat, stretched and thrown far out of focus, dimmed, with a warm pool where
+  // the sun lands behind the seal and every edge at the page ground, so no plane edge shows against the background.
+  // The pool and the fall-off are mixed per pixel: an SVG gradient composited by librsvg darkened the edge to 0,2,3,
+  // below the page ground, and that seam showed as a horizon line on a phone. Every edge now lands on #00090c exactly.
+  const W = 1440, Hh = 1080, strip = Math.round(PH * 0.08), G = [0, 9, 12], POOL = [255, 176, 102];
+  const wood = await sharp(data, { raw: { width: PW, height: PH, channels: 3 } }).extract({ left: 0, top: 0, width: PW, height: strip }).png().toBuffer();
+  const rm = await sharp(wood).resize(W, Hh, { fit: 'fill' }).blur(30).linear(0.3, 0).modulate({ saturation: 0.8 }).removeAlpha().raw().toBuffer();
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    const u = x / W, v = y / Hh, i = (y * W + x) * 3;
+    const pool = 0.22 * Math.max(0, 1 - Math.hypot((u - 0.38) / 0.36, (v - 0.42) / 0.36));
+    const fall = Math.min(1, Math.max(0, (Math.hypot((u - 0.5) / 0.5, (v - 0.48) / 0.5) - 0.36) / 0.6));
+    for (let c = 0; c < 3; c++) rm[i + c] = Math.round((rm[i + c] * (1 - pool) + POOL[c] * pool) * (1 - fall) + G[c] * fall);
+  }
+  await sharp(rm, { raw: { width: W, height: Hh, channels: 3 } }).webp({ quality: 90 }).toFile(join(root, 'img', 'desk-room.webp'));
+  console.log(`img/plate-3600.webp and img/desk-room.webp from ${plate}`);
+} else console.log(`plate kept: no source at ${plate}`);

@@ -8,7 +8,8 @@ Every file in `media/seal/` and the seal pictures in `img/` are rebuilt from thi
 | `media/seal/chain.glb` | the same script | Seals for entries 2 to 4 and the rewritten face of entry 3, from the same record. |
 | `media/seal/env.hdr` | the same script | Poly Haven, *studio_small_09*, 1K HDR, CC0: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr, downloaded 2026-12-02 and kept at `build/assets/studio_small_09_1k.hdr`. The script warms it toward the lamp in the mat photograph and halves it. |
 | `media/seal/stage.json` | by hand | The scene manifest: camera, objects, lights and mood keyed to scroll progress. |
-| `img/desk-room.webp` | the same script | A blurred, darkened copy of our own desk photograph with a warm pool, the room the seal lifts into. |
+| `img/plate-3600.webp` | the same script | Our own overhead photograph of a green cutting mat on a walnut desk in window light, drafted with Gemini (goog image) and finished at 4K (goog finish), kept at `build/assets/plate/plate-4k-b.jpg`. The script lifts the deepest shade along a toe and softens the frame edges away from the seal. Measured after the build step: 5th percentile 16, 95th 245. |
+| `img/desk-room.webp` | the same script | The walnut strip above the mat in that photograph, stretched, thrown out of focus and dimmed, with a warm pool: the room the seal lifts into. |
 | `img/seal-*.webp` | `node scripts/seal/posters.mjs` | Frames of the running scene, so the poster a reader sees without WebGL is the scene's own first frame. |
 | `img/desk-*.webp`, `video/mat-loop.mp4` | generated for this site | Our own generated photograph and loop of the cutting mat. |
 

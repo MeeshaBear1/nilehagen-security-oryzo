@@ -34,6 +34,7 @@ const toggle = $('[data-dock-toggle]');
 const menu = $('[data-dock-menu]');
 const pill = $('[data-pill]');
 const pillLabel = $('[data-pill-label]');
+const gateSheet = $('.chapter--gate');
 function setMenu(open) {
   if (!menu) return;
   menu.hidden = !open;
@@ -53,6 +54,8 @@ function chrome() {
   if (dock) dock.dataset.state = (closed || !matchMedia('(min-width: 48rem)').matches) ? 'closed' : 'open';
   if (!closed) setMenu(false);
   pill?.classList.toggle('is-on', closed && matchMedia('(min-width: 48rem)').matches);
+  // Once the console sheet reaches the top, a band holds the menu clear of its words (css: .is-banded).
+  document.documentElement.classList.toggle('is-banded', (gateSheet?.getBoundingClientRect().top ?? Infinity) < 76);
 }
 addEventListener('scroll', chrome, { passive: true });
 addEventListener('resize', chrome);

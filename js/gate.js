@@ -40,6 +40,16 @@ export const REQUESTS = [
   { key: 'order', label: 'Run a $3 work order', agent: 'helm-dispatcher', action: 'work-order', resource: 'repo/docs', env: 'sandbox', cost: 3 },
 ];
 
+// The example record the page opens on. Its times are pinned, so entry 1 hashes to the same value in the console,
+// in index.html and on the seals (scripts/build-record.mjs, scripts/seal/build-seal.mjs, scripts/check-seals.mjs).
+// Only the signatures change, because the key is made fresh in each browser.
+export const EXAMPLE = [
+  { key: 'secret', at: '2026-12-02T17:00:01.000Z' },
+  { key: 'read', at: '2026-12-02T17:00:04.000Z' },
+  { key: 'refund', at: '2026-12-02T17:00:09.000Z' },
+  { key: 'drop', at: '2026-12-02T17:00:13.000Z' },
+];
+
 export function decide(request) {
   const rule = RULES.find((r) => r.when(request)) || DEFAULT;
   return { decision: rule.decision, rule: rule.id, why: rule.why, source: rule.source };

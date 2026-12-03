@@ -63,14 +63,14 @@
     <div class="stage-frame">
       <picture class="stage-poster">
         <source media="(max-aspect-ratio: 3/4)" srcset="/img/seal-phone.webp" width="1170" height="2532">
-        <img src="/img/seal-1440.webp" srcset="/img/seal-1440.webp 1440w, /img/seal-2880.webp 2880w" sizes="100vw" width="2880" height="1800" alt="A machined steel seal resting on a teal cutting mat under a brass lamp. Its face is engraved with entry 1 of the record, and the entry’s hash runs around the rim." fetchpriority="high" decoding="async">
+        <img src="/img/seal-1440.webp" srcset="/img/seal-1440.webp 1440w, /img/seal-2880.webp 2880w" sizes="100vw" width="2880" height="1800" alt="A machined steel seal resting on a green cutting mat on a wooden desk, in daylight from a window. Its face is engraved with entry 1 of the record, and the entry’s hash runs around the rim." fetchpriority="high" decoding="async">
       </picture>
       <canvas class="stage-canvas" aria-hidden="true"></canvas>
       <ol class="seal-labels" aria-hidden="true">
         <li data-seal-label="1">Entry 1 <span class="mono">99dbf6ad</span></li>
         <li data-seal-label="2">Entry 2 <span class="mono">c7984311</span></li>
         <li data-seal-label="3"><span>Entry 3 <span class="seal-broken">Broken</span></span> <span class="mono">fa0a5026</span></li>
-        <li data-seal-label="4">Entry 4 <span class="mono">1f3e8bd1</span></li>
+        <li data-seal-label="4">Entry 4 <span class="mono">1f3e8bd1</span> <span class="seal-unreached">Not reached</span></li>
       </ol>
     </div>
   </div>
@@ -86,17 +86,19 @@
       </article>
       <article class="beat" data-beat="chain" aria-labelledby="the-hash-chain">
         <h2 id="the-hash-chain">The hash chain</h2>
-        <div class="beat-body"><p>Each entry carries the hash of the one before it, so changing any entry breaks every link after it.</p></div>
+        <div class="beat-body"><p>Each entry carries the hash of the one before it, so no entry can be changed quietly. The check reads the chain from entry 1 and stops at the first entry that fails.</p></div>
       </article>
       <figure class="beat-still">
-        <img src="/img/seal-chain-1440.webp" srcset="/img/seal-chain-1440.webp 1440w, /img/seal-chain-2880.webp 2880w" sizes="(max-width: 96rem) 100vw, 96rem" width="2880" height="1800" alt="Four steel seals in a row, entries 1 to 4 of the record. Entry 3 has been rewritten, and its steel has turned amber where the chain breaks." loading="lazy" decoding="async">
-        <figcaption>Entries 1 to 4. Entry 3 was rewritten, so its hash no longer matches.</figcaption>
+        <img src="/img/seal-chain-1440.webp" srcset="/img/seal-chain-1440.webp 1440w, /img/seal-chain-2880.webp 2880w" sizes="(max-width: 96rem) 100vw, 96rem" width="2880" height="1800" alt="Four steel seals in a row, entries 1 to 4 of the record. Entry 3 has been rewritten and its steel has darkened to a burnt amber-red. Entry 4 stands back from it, dimmed, because the check never reaches it." loading="lazy" decoding="async">
+        <figcaption>Entries 1 to 4. Entry 3 was rewritten, so the check stops there and never reaches entry 4.</figcaption>
       </figure>
       <article class="beat" data-beat="tamper" aria-labelledby="it-names-the-entry-you-changed">
         <h2 id="it-names-the-entry-you-changed">It names the entry you changed.</h2>
         <div class="beat-body">
           <p class="mono">Entry 3 now reads Allowed. Its hash and signature are unchanged.</p>
           <p class="mono is-fail">Broken at entry 3: its contents no longer match its hash.</p>
+          <p class="mono is-fail">The check stops at entry 3, so entry 4 is never reached.</p>
+          <p class="is-fail">Re-hash entry 3 to hide the change and the check still stops there, because the signature no longer fits the new hash.</p>
         </div>
       </article>
   </div>
@@ -113,7 +115,7 @@
   <div class="gate-col">
   <div class="gate" id="gate" data-gate>
     <div class="gate-requests">
-      <details class="more"><summary>Pick another</summary>
+      <details class="more" open><summary>Pick another</summary>
       <h2 id="requests">Requests</h2>
       <ol data-gate-requests>
         <!--GATE:REQUESTS-->
@@ -144,7 +146,7 @@
           <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col"><span class="visually-hidden">Rewrite</span></th></tr></thead>
           <tbody>
             <!--GATE:ROWS-->
-            <tr data-seq="1"><td>1</td><td>17:00:01</td><td>debug-agent</td><td>reveal-secret</td><td data-decision="deny">Refused</td><td class="mono" title="99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2">99dbf6ad…56c2</td><td class="mono" title="c8b8946e1d299b87dcf929f66ab6e920d8c296c57ac0474df5fe7aeb44dc5a22c8d661ba6c162ca8ba70ad6f6183ba8bc094d862bf173b53a269ffb349959d05">c8b8946e…9d05</td><td></td></tr>
+            <tr data-seq="1"><td data-label="#">1</td><td data-label="Time">17:00:01</td><td data-label="Agent">debug-agent</td><td data-label="Action">reveal-secret</td><td data-label="Answer" data-decision="deny">Refused</td><td data-label="Hash" class="mono" title="99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2">99dbf6ad…56c2</td><td data-label="Signature" class="mono" title="c2737fee5be106f13f3efc08ba4c503c9336db0c72e19ec80520c726152c457726503bcb17e41153a2ac83c7eb5d6d388018ded652586121254c817e349c7c0f">c2737fee…7c0f</td><td data-label="Rewrite"></td></tr>
             <!--/GATE:ROWS-->
           </tbody>
         </table>
@@ -246,7 +248,7 @@
     <div class="chapter-text">
       <h2 id="a-record-anyone-can-check-offline" data-split>A record anyone can check offline</h2>
       <p>Every agent action is written into a signed record, and you can check that record without trusting me or my systems.</p>
-      <details class="more"><summary>Read the rest</summary><p>Each entry carries the hash of the one before it, so changing any entry breaks every link after it. Each customer’s entries are signed with that customer’s own key, and only the public half of the key is published.</p>
+      <details class="more"><summary>Read the rest</summary><p>Each entry carries the hash of the one before it, so a changed entry fails the check at its own place in the chain. Each customer’s entries are signed with that customer’s own key, and only the public half of the key is published.</p>
       <p>The software that runs the product cannot rewrite its own record. It adds entries through one function and has no permission to change or delete them. The checker reads an exported copy against the public keys, and refuses to run if a database address is set where it runs.</p>
       <p>The record at the top of this page is built the same way. Download it and run verify.mjs from this site’s <a href="https://github.com/MeeshaBear1">public repository</a>; it prints VERIFIED for a clean record and names the first broken entry in an altered one.</p></details>
     </div>
