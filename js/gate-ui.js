@@ -1,6 +1,6 @@
 // gate-ui.js: wires the gate to the page. Every string the reader sees is in LABELS or in gate.js.
 // The page renders a finished example record without JavaScript; this script replaces it with a live one.
-import { REQUESTS, EXAMPLE, decide, makeSigner, Ledger, verifyRecord } from './gate.js';
+import { REQUESTS, EXAMPLE, decide, makeSigner, Ledger, verifyRecord, stamp } from './gate.js';
 
 const LABELS = {
   allow: 'Allowed',
@@ -18,7 +18,6 @@ const el = (tag, attrs = {}, text) => {
   return n;
 };
 const short = (h) => `${h.slice(0, 8)}…${h.slice(-4)}`;
-const clock = (iso) => iso.slice(11, 19);
 
 export async function mountGate(root) {
   const list = $(root, '[data-gate-requests]');
@@ -44,7 +43,7 @@ export async function mountGate(root) {
       if (edited.has(e.seq)) tr.dataset.edited = 'true';
       tr.append(
         el('td', {}, String(e.seq)),
-        el('td', {}, clock(e.at)),
+        el('td', {}, stamp(e.at)),
         el('td', {}, e.agent),
         el('td', {}, e.action),
         el('td', { 'data-decision': e.decision }, LABELS[e.decision] || e.decision),
@@ -57,6 +56,8 @@ export async function mountGate(root) {
       b.addEventListener('click', () => {
         ledger.tamper(e.seq, 'decision', flip);
         edited.add(e.seq);
+        // Until an entry is rewritten the Rewrite buttons lead; after it, Check the Record does (css: [data-edited]).
+        root.dataset.edited = 'true';
         renderRecord();
         say(`Entry ${e.seq} now reads ${LABELS[flip]}. Its hash and signature are unchanged. Check the record.`);
       });
@@ -102,6 +103,8 @@ export async function mountGate(root) {
   }
 
   async function ask(request, at) {
+    // The request just sent stays pressed, so the reader can see which one the verdict answers.
+    list.querySelectorAll('button[data-key]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.key === request.key)));
     const v = decide(request);
     const entry = await ledger.append(request, v, at);
     renderRecord();
@@ -113,7 +116,7 @@ export async function mountGate(root) {
   list.replaceChildren();
   for (const r of REQUESTS) {
     const li = el('li');
-    const b = el('button', { type: 'button', 'data-key': r.key, 'aria-label': `${r.agent} asks: ${r.label}` });
+    const b = el('button', { type: 'button', 'data-key': r.key, 'aria-pressed': 'false', 'aria-label': `${r.agent} asks: ${r.label}` });
     b.append(el('span', { class: 'gate-agent' }, r.agent), el('span', { class: 'gate-label' }, r.label));
     b.addEventListener('click', () => ask(r));
     li.append(b);
@@ -153,6 +156,8 @@ export async function mountGate(root) {
     signer = await makeSigner();
     ledger = new Ledger(signer);
     edited.clear();
+    delete root.dataset.edited;
+    list.querySelectorAll('button[data-key]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
     algOut.textContent = signer.alg;
     renderRecord();
     verdict.replaceChildren();

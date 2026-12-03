@@ -28,7 +28,8 @@ if (gate) {
   mountGate(gate).then(() => { window.__gateReady = true; }, (e) => { window.__gateError = String(e); });
 }
 
-// ---- Dock and pill: the dock opens on the first screen and closes as the page scrolls --------------------------
+// ---- Dock and pill: on a desk-width screen the name and the links stay as the page scrolls; narrower ones fold the
+// links under Menu. The pill names the chapter beside the name once the page has scrolled. -----------------------
 const dock = $('[data-dock]');
 const toggle = $('[data-dock-toggle]');
 const menu = $('[data-dock-menu]');
@@ -51,10 +52,12 @@ if (matchMedia('(hover: hover)').matches && dock) {
 function chrome() {
   const y = scrollY;
   const closed = y > 80;
-  if (dock) dock.dataset.state = (closed || !matchMedia('(min-width: 48rem)').matches) ? 'closed' : 'open';
+  if (dock) dock.dataset.state = matchMedia('(min-width: 62.01rem)').matches ? 'open' : 'closed';
   if (!closed) setMenu(false);
   pill?.classList.toggle('is-on', closed && matchMedia('(min-width: 48rem)').matches);
-  // Once the console sheet reaches the top, a band holds the menu clear of its words (css: .is-banded).
+  // Past the first screen a shade sits behind the top bar, so nothing reads through its words (css: .is-scrolled).
+  document.documentElement.classList.toggle('is-scrolled', closed);
+  // Once the console sheet reaches the top, the shade becomes a solid band (css: .is-banded).
   document.documentElement.classList.toggle('is-banded', (gateSheet?.getBoundingClientRect().top ?? Infinity) < 76);
 }
 addEventListener('scroll', chrome, { passive: true });
@@ -84,18 +87,6 @@ if (pillLabel && 'IntersectionObserver' in window) {
     }
   }, { rootMargin: '-50% 0px -50% 0px' });
   chapters.forEach((c) => io.observe(c));
-}
-
-// ---- Key chip: names the record's key, appears with the console -----------------------------
-const chip = $('[data-key-tab]');
-if (chip) {
-  chip.textContent = `Signed with ${$('[data-gate-alg]')?.textContent || 'Ed25519'}`;
-  // It arrives with the console, so it never sits over the seals.
-  const gateTop = $('#the-gate');
-  const chipOn = () => chip.classList.toggle('is-on', !!gateTop && gateTop.getBoundingClientRect().top < innerHeight * 0.8);
-  addEventListener('scroll', chipOn, { passive: true }); chipOn();
-  const termsEl = $('#terms');
-  if (termsEl && !reduce && 'IntersectionObserver' in window) new IntersectionObserver((e) => { if (e[0].isIntersecting) { chip.classList.remove('is-pulse'); void chip.offsetWidth; chip.classList.add('is-pulse'); } }, { threshold: 0.3 }).observe(termsEl);
 }
 
 // ---- Type a line, read its hash --------------------------------------------------------------------------------

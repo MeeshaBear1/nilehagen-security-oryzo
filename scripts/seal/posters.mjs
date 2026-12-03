@@ -10,7 +10,7 @@ const { chromium } = require('C:/Users/nileh/github/slipway-marketplace/node_mod
 const sharp = require('sharp');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const base = process.argv[2] ?? 'http://localhost:4393/';
-const hide = '.stage-frame > :not(canvas), .stage-hero, .dock, .pill, .key-tab, .stage-beats, .skip { visibility: hidden !important; }';
+const hide = '.stage-frame > :not(canvas), .stage-hero, .dock, .masthead, .stage-beats, .skip { visibility: hidden !important; }';
 
 async function shoot(browser, w, h, dpr, p) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
@@ -37,7 +37,7 @@ const first = await shoot(browser, 1440, 900, 2, 0);
 await sharp(first).webp({ quality: 82 }).toFile(out('seal-2880.webp'));
 await sharp(first).resize(1440).webp({ quality: 82 }).toFile(out('seal-1440.webp'));
 await sharp(await shoot(browser, 390, 844, 3, 0)).webp({ quality: 80 }).toFile(out('seal-phone.webp'));
-// 0.85: the tamper has settled (0.8) and the console sheet has not yet reached the bottom edge of the frame.
+// 0.85: the tamper has settled (0.83), the chain has not begun to go dark (0.86) and the console sheet is below the frame.
 const chain = await shoot(browser, 1440, 900, 2, 0.85);
 await sharp(chain).webp({ quality: 82 }).toFile(out('seal-chain-2880.webp'));
 await sharp(chain).resize(1440).webp({ quality: 82 }).toFile(out('seal-chain-1440.webp'));

@@ -50,6 +50,16 @@ export const EXAMPLE = [
   { key: 'drop', at: '2026-12-02T17:00:13.000Z' },
 ];
 
+// The record's clock only runs forward. An entry is stamped with the reader's clock, or one second after the entry
+// before it when that clock is behind the record (the example is pinned to 2 December 2026, 17:00 UTC).
+export function nextTime(prev, now = new Date().toISOString()) {
+  return !prev || now > prev ? now : new Date(Date.parse(prev) + 1000).toISOString();
+}
+// How the record shows a time: the day, then the time in UTC. A reader's entry made the morning after the example
+// would read 01:23:10 beside 17:00:01 without its day, and the record would seem to run backwards.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const stamp = (iso) => `${MONTHS[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}, ${iso.slice(11, 19)}`;
+
 export function decide(request) {
   const rule = RULES.find((r) => r.when(request)) || DEFAULT;
   return { decision: rule.decision, rule: rule.id, why: rule.why, source: rule.source };
@@ -85,10 +95,11 @@ export class Ledger {
   constructor(signer) { this.signer = signer; this.entries = []; this.tail = Promise.resolve(); }
 
   // Appends are serialised so two quick clicks can never share a parent.
-  append(request, verdict, at = new Date().toISOString()) {
+  append(request, verdict, at) {
     this.tail = this.tail.then(async () => {
-      const prev = this.entries.length ? this.entries[this.entries.length - 1].hash : GENESIS;
-      const body = { seq: this.entries.length + 1, at, agent: request.agent, action: request.action,
+      const last = this.entries[this.entries.length - 1];
+      const prev = last ? last.hash : GENESIS;
+      const body = { seq: this.entries.length + 1, at: at ?? nextTime(last?.at), agent: request.agent, action: request.action,
         resource: request.resource, decision: verdict.decision, rule: verdict.rule, prev };
       const hash = await sha256(canonical(body));
       const sig = hex(await subtle.sign(this.signer.params, this.signer.keys.privateKey, unhex(hash)));

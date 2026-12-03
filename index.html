@@ -52,9 +52,10 @@
     <li><a href="#talk-to-nile">Talk to Nile</a></li>
   </ul>
 </nav>
-<div class="pill" data-pill aria-hidden="true"><span class="pill-label" data-pill-label>The Record</span></div>
-
-<aside class="key-tab" data-key-tab aria-hidden="true"></aside>
+<div class="masthead">
+  <p class="stage-brand">Nile Hagen, AI engineer</p>
+  <div class="pill" data-pill aria-hidden="true"><span class="pill-label" data-pill-label>The Record</span></div>
+</div>
 
 <main id="main">
 
@@ -75,7 +76,6 @@
     </div>
   </div>
   <div class="stage-hero">
-    <p class="stage-brand">Nile Hagen, AI engineer</p>
     <h1 class="stage-title" id="know-what-every-agent-was-allowed-to-do">Know what every agent was allowed to do.</h1>
     <p class="stage-still">Entry 1 of the record, struck in steel. Its hash runs around the rim.</p>
   </div>
@@ -89,7 +89,7 @@
         <div class="beat-body"><p>Each entry carries the hash of the one before it, so no entry can be changed quietly. The check reads the chain from entry 1 and stops at the first entry that fails.</p></div>
       </article>
       <figure class="beat-still">
-        <img src="/img/seal-chain-1440.webp" srcset="/img/seal-chain-1440.webp 1440w, /img/seal-chain-2880.webp 2880w" sizes="(max-width: 96rem) 100vw, 96rem" width="2880" height="1800" alt="Four steel seals in a row, entries 1 to 4 of the record. Entry 3 has been rewritten and its steel has darkened to a burnt amber-red. Entry 4 stands back from it, dimmed, because the check never reaches it." loading="lazy" decoding="async">
+        <img src="/img/seal-chain-1440.webp" srcset="/img/seal-chain-1440.webp 1440w, /img/seal-chain-2880.webp 2880w" sizes="(max-width: 96rem) 100vw, 96rem" width="2880" height="1800" alt="Four steel seals in a row, entries 1 to 4 of the record. Entry 3 has been rewritten and its steel has heated to amber and bronze, with its engraving still readable. Entry 4 stands back from it, dimmed, because the check never reaches it." loading="lazy" decoding="async">
         <figcaption>Entries 1 to 4. Entry 3 was rewritten, so the check stops there and never reaches entry 4.</figcaption>
       </figure>
       <article class="beat" data-beat="tamper" aria-labelledby="it-names-the-entry-you-changed">
@@ -142,11 +142,11 @@
       </div>
       <div class="gate-record-wrap" tabindex="0" role="region" aria-labelledby="record-caption">
         <table class="gate-record" data-gate-record id="the-record">
-          <caption id="record-caption">The record, newest last</caption>
-          <thead><tr><th scope="col">#</th><th scope="col">Time</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col"><span class="visually-hidden">Rewrite</span></th></tr></thead>
+          <caption id="record-caption">The record, newest last <span class="gate-signed">Signed with <output data-gate-alg>Ed25519</output></span></caption>
+          <thead><tr><th scope="col">#</th><th scope="col">Time (UTC)</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col"><span class="visually-hidden">Rewrite</span></th></tr></thead>
           <tbody>
             <!--GATE:ROWS-->
-            <tr data-seq="1"><td data-label="#">1</td><td data-label="Time">17:00:01</td><td data-label="Agent">debug-agent</td><td data-label="Action">reveal-secret</td><td data-label="Answer" data-decision="deny">Refused</td><td data-label="Hash" class="mono" title="99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2">99dbf6ad…56c2</td><td data-label="Signature" class="mono" title="c2737fee5be106f13f3efc08ba4c503c9336db0c72e19ec80520c726152c457726503bcb17e41153a2ac83c7eb5d6d388018ded652586121254c817e349c7c0f">c2737fee…7c0f</td><td data-label="Rewrite"></td></tr>
+            <tr data-seq="1"><td data-label="#">1</td><td data-label="Time (UTC)">Dec 2, 17:00:01</td><td data-label="Agent">debug-agent</td><td data-label="Action">reveal-secret</td><td data-label="Answer" data-decision="deny">Refused</td><td data-label="Hash" class="mono" title="99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2">99dbf6ad…56c2</td><td data-label="Signature" class="mono" title="159804951efb083f60d08ed7778957c5474545fbd6657232e661075c85ce8520a81b767b180ca98f8130a5e4ab0e34bf5a576e0dcc130824671fadf7c7ccd60b">15980495…d60b</td><td data-label="Rewrite"></td></tr>
             <!--/GATE:ROWS-->
           </tbody>
         </table>
@@ -157,7 +157,7 @@
           <button type="button" data-gate-download>Download the Record</button>
           <button type="button" data-gate-reset>Start Over</button>
         </div>
-        <details class="more"><summary>About this record</summary><p class="gate-signed">Signed with <output data-gate-alg>Ed25519</output></p>
+        <details class="more"><summary>About this record</summary>
         <p class="gate-status" data-gate-status aria-live="polite">This record was signed when the page was built. With JavaScript on, the gate runs live in your browser.</p></details>
       </div>
     </div>

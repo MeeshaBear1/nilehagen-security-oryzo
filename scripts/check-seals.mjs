@@ -5,7 +5,8 @@
 // console opens on entry 1 at its pinned time. Exit 1 names every mismatch.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { REQUESTS, EXAMPLE, decide, makeSigner, Ledger, canonical, verifyRecord } from '../js/gate.js';
+import * as gateJs from '../js/gate.js';
+const { REQUESTS, EXAMPLE, decide, makeSigner, Ledger, canonical, verifyRecord } = gateJs;
 
 const root = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root));
@@ -68,6 +69,28 @@ else {
 if (!onSig || onSig.seq !== 3 || !/signature/.test(onSig.reason)) fails.push('a re-hashed entry 3 must fail at entry 3 on its signature');
 else says('Re-hash entry 3 to hide the change and the check still stops there, because the signature no longer fits the new hash.');
 if (!html.includes('<span class="seal-unreached">')) fails.push('seal 4\'s label must say it is not reached once entry 3 breaks');
+
+// The record's clock runs forward. The example entries are pinned in order; a reader's own entry lands after the last
+// of them even when the reader's clock is behind the record; and every time the record shows carries its day, so an
+// entry made the next morning never reads as earlier than one made the evening before.
+for (let i = 1; i < EXAMPLE.length; i++) if (!(EXAMPLE[i].at > EXAMPLE[i - 1].at)) fails.push(`example entry ${i + 1} is pinned at ${EXAMPLE[i].at}, not after entry ${i}`);
+{
+  const live = new Ledger(await makeSigner());
+  for (const { key, at } of EXAMPLE) { const r = REQUESTS.find((x) => x.key === key); await live.append(r, decide(r), at); }
+  const RealDate = Date, behind = '2026-01-01T00:00:00.000Z';
+  globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [behind])); } static now() { return RealDate.parse(behind); } };
+  try { await live.append(REQUESTS[1], decide(REQUESTS[1])); await live.append(REQUESTS[2], decide(REQUESTS[2])); } finally { globalThis.Date = RealDate; }
+  await live.append(REQUESTS[3], decide(REQUESTS[3]));
+  live.entries.forEach((e, i) => { if (i && !(e.at > live.entries[i - 1].at)) fails.push(`live entry ${e.seq} is stamped ${e.at}, not after entry ${i} at ${live.entries[i - 1].at}`); });
+  const stamp = gateJs.stamp;
+  if (typeof stamp !== 'function') fails.push('js/gate.js must export stamp(), the one way the record shows a time');
+  else {
+    if (stamp('2026-12-02T17:00:01.000Z') === stamp('2026-12-03T17:00:01.000Z')) fails.push('the record\'s shown time must carry its day');
+    const cell = html.match(/<tr data-seq="1"><td[^>]*>1<\/td><td[^>]*>([^<]*)<\/td>/)?.[1];
+    if (cell !== stamp(EXAMPLE[0].at)) fails.push(`index.html static row 1 shows the time "${cell}", the record stamps "${stamp(EXAMPLE[0].at)}"`);
+    if (!/el\('td', \{\}, stamp\(e\.at\)\)/.test(read('js/gate-ui.js').toString())) fails.push('js/gate-ui.js must show each entry\'s time with stamp()');
+  }
+}
 
 if (fails.length) { for (const f of fails) console.error('FAIL', f); process.exit(1); }
 console.log(`PASS seals 1 to 4 carry the gate's hashes: ${gate.entries.map((e) => short(e.hash)).join(' ')}`);

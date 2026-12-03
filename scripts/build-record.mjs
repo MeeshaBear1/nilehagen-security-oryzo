@@ -6,7 +6,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { REQUESTS, EXAMPLE, decide, makeSigner, Ledger, verifyRecord } from '../js/gate.js';
+import { REQUESTS, EXAMPLE, decide, makeSigner, Ledger, verifyRecord, stamp } from '../js/gate.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const file = join(root, 'index.html');
@@ -39,7 +39,7 @@ const heads = [...html.match(/<thead>([\s\S]*?)<\/thead>/)[1].matchAll(/<th[^>]*
 if (heads.length !== 8) throw new Error(`the record header has ${heads.length} columns, the row has 8`);
 const L = (i) => ` data-label="${esc(heads[i])}"`;
 const rowHtml = `
-            <tr data-seq="${entry.seq}"><td${L(0)}>${entry.seq}</td><td${L(1)}>${entry.at.slice(11, 19)}</td><td${L(2)}>${esc(entry.agent)}</td><td${L(3)}>${esc(entry.action)}</td><td${L(4)} data-decision="${entry.decision}">${LABELS[entry.decision]}</td><td${L(5)} class="mono" title="${entry.hash}">${short(entry.hash)}</td><td${L(6)} class="mono" title="${entry.sig}">${short(entry.sig)}</td><td${L(7)}></td></tr>
+            <tr data-seq="${entry.seq}"><td${L(0)}>${entry.seq}</td><td${L(1)}>${stamp(entry.at)}</td><td${L(2)}>${esc(entry.agent)}</td><td${L(3)}>${esc(entry.action)}</td><td${L(4)} data-decision="${entry.decision}">${LABELS[entry.decision]}</td><td${L(5)} class="mono" title="${entry.hash}">${short(entry.hash)}</td><td${L(6)} class="mono" title="${entry.sig}">${short(entry.sig)}</td><td${L(7)}></td></tr>
             `;
 
 const swap = (name, body) => {
