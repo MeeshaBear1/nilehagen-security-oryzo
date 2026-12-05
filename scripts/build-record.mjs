@@ -1,6 +1,6 @@
 // build-record.mjs: signs the page's example record at build time. Entry 1 goes into index.html, so the console shows
 // a finished record with JavaScript off, and the first four entries go to media/seal/record.json, which the seal script
-// strikes into the seals (scripts/seal/build-seal.mjs). Run: node scripts/build-record.mjs   (Node 20 or newer)
+// strikes into the seals (scripts/seal/seal.py, in Blender). Run: node scripts/build-record.mjs   (Node 20 or newer)
 // It reads the same gate.js the browser runs, so the static record, the seals and the live gate cannot drift apart.
 // The times are fixed, so the hashes are the same on every run; only the signatures change with the key.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';

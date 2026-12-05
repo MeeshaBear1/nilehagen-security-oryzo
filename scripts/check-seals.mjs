@@ -1,6 +1,6 @@
 // check-seals.mjs: the seals carry the record the console makes. Run by npm run check.
 // Rebuilds entries 1 to 4 from gate.js's EXAMPLE and compares each hash, parent and answer with what
-// scripts/seal/build-seal.mjs struck into the GLBs (written as node extras beside the engraving it draws),
+// scripts/seal/seal.py struck into the GLBs (written as node extras beside the engraving it cuts),
 // with media/seal/record.json, with the seal labels and the static first row in index.html, and checks that the
 // console opens on entry 1 at its pinned time. Exit 1 names every mismatch.
 import { readFileSync } from 'node:fs';

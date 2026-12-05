@@ -1,19 +1,17 @@
 // scene.js: what the seal stage adds to the fathom engine. The engine moves the camera, the seals and the lights
 // from media/seal/stage.json; this file lays the photographed mat under them as a lit plane that takes the seal's real
-// shadow from the key light's shadow map, keeps each seal's label with it, cuts the engraving into the face from a
-// signed distance field with parallax, lets the photograph's own window shadow fall across the seal, puts the desk light
-// out as the seal lifts, and tempers entry 3 when the timeline says so. Everything here reads p through the manifest's
-// mood, so it reverses.
-const T = 0.3; // seal thickness, as in scripts/seal/build-seal.mjs
-const RF = 0.96; // face radius, as in scripts/seal/build-seal.mjs
-const R = 1; // body radius, as in scripts/seal/build-seal.mjs
-const WALL = 2; // half width of the cutter's wall in tile pixels, as in scripts/seal/build-seal.mjs
-const SR = 4; // the signed distance the colour map's alpha carries either side of the edge, as in scripts/seal/build-seal.mjs
-const DEPTH = 0.008; // the cut's depth in units (0.3 mm)
+// shadow from the key light's shadow map, keeps each seal's label with it, turns the steel's highlight round the axis the
+// way a lathe leaves it, lets the photograph's own window shadow fall across the seal, puts the desk light out as the
+// seal lifts, and tempers entry 3 when the timeline says so. The engraving is geometry cut into the face in Blender
+// (scripts/seal/seal.py), so it needs nothing here. Everything here reads p through the manifest's mood, so it reverses.
+const T = 0.3; // seal thickness, as in scripts/seal/seal.py
+const R = 1; // body radius, as in scripts/seal/seal.py
 const DROP = 2.6; // how far the mat falls away below the seal as it lifts, in units
-// The photograph's shade as a share of its sunlit value, per channel: medians of five shaded and three sunlit patches
-// of the mat in img/plate-3600.webp (linear). The shade is lit by the sky alone, so it is bluer than the sun.
-const SHARE = [0.03, 0.033, 0.06];
+// The photograph's shade as a share of its sunlit value, per channel, in linear light: medians over pixel pairs either
+// side of the window's edge in img/plate-3600.webp, 120 to 200 pixels out from it, so both sit clear of the penumbra and
+// on the same stretch of mat. The shade is lit by the sky alone, so it is bluer than the sun. The seal's own shadow
+// takes the same share, so where it meets the photograph's shadow the two are one shade.
+const SHARE = [0.064, 0.069, 0.115];
 // The mat's average colour in linear light, normalised to a luminance of one (img/plate-3600.webp, the mat's middle
 // 2400 by 1800 pixels). What the steel reflects downward takes this tint while the desk light is on.
 const BOUNCE = [0.76, 1.09, 0.8];
@@ -33,87 +31,67 @@ const beats = document.querySelector('[data-stage="seal"]');
 // sits at the line's edge, falls into it as the photograph says it must. Normalised: n.(x, z) + c, positive in shade.
 const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), c: -6.292 / Math.hypot(1, 1.045), pen: 0.035 };
 
-// Every texture read on a face goes through the base UV's own derivatives: the parallax march moves the UV by different
-// amounts in neighbouring pixels, and a mip level chosen from those jumps sparkled along the letters.
-const gradReads = (src) => src.replace(/texture2D\( (\w+), (v\w+Uv) \)/g, 'textureGrad( $1, $2, cutGx, cutGy )');
+// How strongly the turned steel stretches its highlight round the axis (three.js anisotropy, 0 to 1). The face and the
+// body were faced and turned on a lathe, so their tool marks run round the axis; the knurl and the engraving's floor
+// were cut across it, so they keep a round highlight.
+const TURN = { 'face steel': 0.55, 'turned steel': 0.7 };
+
+// The glTF loader makes standard materials; anisotropy needs the physical one. Same maps, same numbers.
+const KEEP = ['name', 'color', 'roughness', 'metalness', 'map', 'roughnessMap', 'metalnessMap', 'aoMap', 'aoMapIntensity',
+  'normalMap', 'normalScale', 'emissive', 'emissiveMap', 'emissiveIntensity', 'envMapIntensity', 'side', 'flatShading', 'userData'];
+function physical(THREE, m) {
+  const p = new THREE.MeshPhysicalMaterial();
+  for (const k of KEEP) if (m[k] !== undefined) p[k] = m[k]?.isColor || m[k]?.isVector2 ? m[k].clone() : m[k];
+  p.anisotropy = TURN[m.name];
+  return p;
+}
 
 // One shader patch for every seal material: the plate's shadow on its light, the mat's colour in what the steel
-// reflects downward while the desk light is on, and, on a face, the engraving. The colour map's alpha holds the cut's
-// signed distance; per screen pixel it shapes a wall WALL pixels either side of the edge (wider only where a pixel
-// covers more of the tile), darkens and roughens the floor, tilts the normal on the wall and drives the parallax march,
-// so the letters keep a clean edge at any magnification and show their walls at an angle.
-function patch(THREE, m, face) {
+// reflects downward while the desk light is on, and, on turned steel, the highlight's grain laid round the seal's axis.
+// The axis is the mesh's own +Y (Blender's Z), and every seal mesh sits on it untransformed, so the direction is worked
+// out per pixel from the view-space axis and centre rather than read from a map: no seam, no texture, exact at any size.
+function patch(THREE, m) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    let vs = sh.vertexShader.replace('void main() {', `varying vec3 vShadeWorld;\n${face ? 'varying vec3 vPomView;\n' : ''}void main() {`)
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvShadeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    if (face) vs = vs.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPomView = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - position;');
-    sh.vertexShader = vs;
-    const shade = `uniform float shadeK;
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vShadeWorld;\nvarying vec3 vTurnAxis;\nvarying vec3 vTurnCentre;\nvoid main() {')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+vShadeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vTurnAxis = normalize(mat3(modelViewMatrix) * vec3(0.0, 1.0, 0.0));
+vTurnCentre = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;`);
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float shadeK;
 uniform vec4 shadeLine;
 uniform vec3 shadeSun;
 uniform float shadeY;
 uniform float matBounce;
 uniform vec3 matTint;
 varying vec3 vShadeWorld;
+varying vec3 vTurnAxis;
+varying vec3 vTurnCentre;
 // 0 in the sun, 1 in the window's shadow, for this point traced back to the mat along the sun's direction.
 float plateShade() {
   vec2 g = vShadeWorld.xz - shadeSun.xz * ((vShadeWorld.y - shadeY) / max(shadeSun.y, 0.05));
   return shadeK * smoothstep(-shadeLine.w, shadeLine.w, dot(shadeLine.xy, g) + shadeLine.z);
 }
-`;
-    const cut = face ? `uniform float pomScale;
-varying vec3 vPomView;
-// The colour map's alpha back to a signed distance in tile pixels, positive inside the cut.
-float cutSd(float a) { return ((a * 255.0 - 1.0) / 254.0 - 0.5) * ${(2 * SR).toFixed(1)}; }
-float cutDepthAt(vec2 uv, vec2 gx, vec2 gy) { return smoothstep(-${WALL.toFixed(1)}, ${WALL.toFixed(1)}, cutSd(textureGrad(map, uv, gx, gy).a)); }
-vec2 pomParallax(vec2 uv, vec2 gx, vec2 gy) {
-  vec3 v = normalize(vPomView);
-  float layers = mix(28.0, 10.0, clamp(v.y, 0.0, 1.0));
-  float step = 1.0 / layers, d = 0.0;
-  // The march fades out as the face turns past grazing, where its long steps sparkled along the rim hashes.
-  float depth = pomScale * smoothstep(0.1, 0.4, v.y);
-  vec2 duv = v.xz / max(v.y, 0.2) * depth * step, cur = uv;
-  float h = cutDepthAt(cur, gx, gy);
-  for (int i = 0; i < 32; i++) {
-    if (d >= h || float(i) >= layers) break;
-    cur -= duv; d += step; h = cutDepthAt(cur, gx, gy);
+void main() {`)
+      // The grain runs round the axis: the tangent is the axis crossed with the way out from it, laid into the surface.
+      // On the axis itself there is no way round, and three's own frame is kept.
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+#ifdef USE_ANISOTROPY
+  {
+    vec3 outward = -vViewPosition - vTurnCentre;
+    outward -= vTurnAxis * dot(outward, vTurnAxis);
+    vec3 around = cross(vTurnAxis, outward);
+    around -= normal * dot(around, normal);
+    float n = length(around);
+    if (n > 1e-5) {
+      material.anisotropyT = around / n;
+      material.anisotropyB = cross(normal, material.anisotropyT);
+    }
   }
-  vec2 prev = cur + duv;
-  float after = h - d, before = cutDepthAt(prev, gx, gy) - d + step;
-  return mix(cur, prev, clamp(after / (after - before + 1e-5), 0.0, 1.0));
-}
-` : '';
-    const head = face ? `void main() {
-  vec2 cutGx = dFdx(vMapUv), cutGy = dFdy(vMapUv);
-  vec2 pomUv = pomParallax(vMapUv, cutGx, cutGy);
-  vec2 cutTs = vec2(textureSize(map, 0));
-  // How many tile pixels one screen pixel covers: the wall is never narrower than that, so it never aliases.
-  float cutFoot = max(length(cutGx * cutTs), length(cutGy * cutTs));
-  float cutW = max(${(2 * WALL).toFixed(1)}, cutFoot);
-  float cutD = cutSd(textureGrad(map, pomUv, cutGx, cutGy).a);
-  float cutT = clamp(cutD / cutW + 0.5, 0.0, 1.0);
-  float cutK = cutT * cutT * (3.0 - 2.0 * cutT);
-  float cutEdge = 4.0 * cutK * (1.0 - cutK);
-  vec2 cutStep = max(1.0, cutFoot) / cutTs;
-  vec2 cutG = vec2(
-    cutSd(textureGrad(map, pomUv + vec2(cutStep.x, 0.0), cutGx, cutGy).a) - cutSd(textureGrad(map, pomUv - vec2(cutStep.x, 0.0), cutGx, cutGy).a),
-    cutSd(textureGrad(map, pomUv + vec2(0.0, cutStep.y), cutGx, cutGy).a) - cutSd(textureGrad(map, pomUv - vec2(0.0, cutStep.y), cutGx, cutGy).a)
-  ) / (2.0 * max(1.0, cutFoot));
-  // The wall's slope: the cut's depth over the wall's width, as a tangent-space tilt toward the floor (the normal map's
-  // own convention, +Y up the image). pomScale is the depth in UV, so times the tile's size it is the depth in pixels.
-  vec2 cutN = pomScale * cutTs.x * (6.0 * cutT * (1.0 - cutT) / cutW) * vec2(cutG.x, -cutG.y);
-#define vMapUv pomUv
-#define vNormalMapUv pomUv
-#define vRoughnessMapUv pomUv
-#define vMetalnessMapUv pomUv
-#define vAnisotropyMapUv pomUv
-#define vEmissiveMapUv pomUv
-` : 'void main() {';
-    let fs = sh.fragmentShader.replace('void main() {', shade + cut + head)
+#endif`)
       // In the window's shadow only the room's own light reaches the steel: the sun is gone, and what the polish
       // reflects is the dim side of the room. While the desk light is on, what the steel reflects below the horizon is
-      // the green mat; the tint goes with the light, so nothing green is left in the dark room.
+      // the green mat; the tint goes with the light and with the lift, so nothing green is left in the dark room.
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
   {
     float s = plateShade();
@@ -124,23 +102,8 @@ vec2 pomParallax(vec2 uv, vec2 gx, vec2 gy) {
     vec3 rw = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
     reflectedLight.indirectSpecular *= mix(vec3(1.0), matTint, matBounce * smoothstep(0.1, -0.5, rw.y));
   }`);
-    if (face) {
-      const chunk = (name) => gradReads(THREE.ShaderChunk[name]);
-      fs = fs
-        .replace('#include <map_fragment>', `${chunk('map_fragment')}\n  diffuseColor.rgb *= 1.0 - 0.54 * cutK;`)
-        .replace('#include <roughnessmap_fragment>', `${chunk('roughnessmap_fragment')}\n  roughnessFactor = clamp(roughnessFactor + 0.22 * cutK + 0.3 * cutEdge, 0.04, 1.0);`)
-        .replace('#include <metalnessmap_fragment>', chunk('metalnessmap_fragment'))
-        .replace('#include <normal_fragment_maps>', chunk('normal_fragment_maps').replace('mapN.xy *= normalScale;',
-          'mapN = normalize(vec3(mapN.xy / max(mapN.z, 0.25) + cutN, 1.0));\n\tmapN.xy *= normalScale;'))
-        .replace('#include <lights_physical_fragment>', chunk('lights_physical_fragment'))
-        // The tangent frame comes from the surface's own UV, not the marched one, which steps between pixels.
-        .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/vNormalMapUv/g, 'cutBaseUv'))
-        .replace('vec2 cutGx = dFdx(vMapUv)', 'vec2 cutBaseUv = vMapUv;\n  vec2 cutGx = dFdx(vMapUv)');
-    }
-    sh.fragmentShader = fs;
-    if (face) sh.uniforms.pomScale = { value: DEPTH / face };
   };
-  m.customProgramCacheKey = () => (face ? `seal-face-sdf-${face}` : 'seal-body-shade');
+  m.customProgramCacheKey = () => 'seal-steel-shade';
   m.needsUpdate = true;
 }
 
@@ -155,6 +118,13 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
     const k = manifest.key, d = new THREE.Vector3(...k.pos).sub(new THREE.Vector3(...k.target)).normalize();
     U.shadeSun.value.copy(d);
   }
+  // Every material becomes physical once, shared as the file shares it, before entry 3 and entry 4 take their copies.
+  const swap = new Map();
+  o.traverse((m) => {
+    if (!m.isMesh) return;
+    if (!swap.has(m.material)) swap.set(m.material, physical(THREE, m.material));
+    m.material = swap.get(m.material);
+  });
   for (const g of [...o.children]) {
     if (!/^seal-\d$/.test(g.name)) continue;
     const pivot = new THREE.Object3D();
@@ -182,10 +152,8 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
     }
     g.traverse((m) => {
       if (!m.isMesh || patched.has(m.material)) return;
-      const face = /-face/.test(m.name);
-      if (face) for (const t of ['map', 'normalMap', 'roughnessMap', 'anisotropyMap']) if (m.material[t]) m.material[t].anisotropy = maxAniso;
-      // World units per UV: seal 1's face fills its tile (2 RF); the chain's faces are tiles of a 2x2 atlas (4 RF).
-      patch(THREE, m.material, face ? (slot.id === 'seal' ? 2 * RF : 4 * RF) : 0);
+      for (const t of ['roughnessMap', 'aoMap']) if (m.material[t]) m.material[t].anisotropy = maxAniso;
+      patch(THREE, m.material);
       patched.add(m.material);
     });
   }
@@ -211,10 +179,16 @@ export async function setup({ THREE, scene, renderer, manifest, base }) {
   room = new THREE.Mesh(geo, roomMat);
   room.position.set(4.4, -0.004, -1.2);
   room.scale.set(1.7, 1, 1.7);
-  // The plate: the photograph, at the scale of the mat's own centimetre grid, fading into the room at its edges.
-  const E = 64, edge = new Uint8Array(E * E * 4);
+  // The plate: the photograph, at the scale of the mat's own centimetre grid, fading into the room at the mat's own
+  // edge. The photograph runs on past the mat onto the desk's wood; as the mat falls away the frame widens past the
+  // mat's corner, and that wood read as a torn corner of the picture (review 3), so only the mat is shown. MAT is where
+  // the green starts and stops in img/plate-3600.webp (left, right, top, bottom, as shares of its width and height),
+  // and the fade runs 0.15 units inward from there.
+  const MAT = [0.084, 0.917, 0.109, 0.922], E = 128, edge = new Uint8Array(E * E * 4);
   for (let y = 0; y < E; y++) for (let x = 0; x < E; x++) {
-    const d = Math.min(x, E - 1 - x, y, E - 1 - y) / (E - 1), v = Math.min(1, d / 0.05);
+    const u = x / (E - 1), t = 1 - y / (E - 1);          // t from the photograph's top: the texture's rows run bottom up
+    const d = Math.min((u - MAT[0]) * ph.size[0], (MAT[1] - u) * ph.size[0], (t - MAT[2]) * ph.size[1], (MAT[3] - t) * ph.size[1]);
+    const v = Math.min(1, Math.max(0, d / 0.15));
     edge.fill(Math.round(v * v * (3 - 2 * v) * 255), (y * E + x) * 4, (y * E + x) * 4 + 4);
   }
   const edgeMap = new THREE.DataTexture(edge, E, E);
@@ -327,7 +301,8 @@ export function frame({ THREE, scene, camera, renderer, mood, key }) {
   room.position.y = -0.004 - DROP * drop;
   M.matBlur.value = mood.blur ?? 0;
   M.matLight.value = L;
-  U.matBounce.value = L;
+  // What the steel reflects of the mat goes with the desk light and with the lift: none of it is left in the dark room.
+  U.matBounce.value = L * (1 - drop);
   // The shadow map is drawn only while there is a mat to fall on; nothing else in the scene receives one.
   renderer.shadowMap.autoUpdate = mat.visible;
   room.material.color.setScalar(mood.room);

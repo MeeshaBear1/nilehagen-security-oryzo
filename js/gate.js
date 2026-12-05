@@ -41,7 +41,7 @@ export const REQUESTS = [
 ];
 
 // The example record the page opens on. Its times are pinned, so entry 1 hashes to the same value in the console,
-// in index.html and on the seals (scripts/build-record.mjs, scripts/seal/build-seal.mjs, scripts/check-seals.mjs).
+// in index.html and on the seals (scripts/build-record.mjs, scripts/seal/seal.py, scripts/check-seals.mjs).
 // Only the signatures change, because the key is made fresh in each browser.
 export const EXAMPLE = [
   { key: 'secret', at: '2026-12-02T17:00:01.000Z' },

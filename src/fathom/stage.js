@@ -180,8 +180,9 @@ export async function mountStage(root, opts = {}) {
 
   const start = async () => {
     THREE = await import('three');
-    const [{ GLTFLoader }, hdr] = await Promise.all([
+    const [{ GLTFLoader }, { MeshoptDecoder }, hdr] = await Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
       manifest.env ? import('three/addons/loaders/HDRLoader.js') : null,
     ]);
     if (dead) return;
@@ -207,6 +208,8 @@ export async function mountStage(root, opts = {}) {
       t.dispose(); pm.dispose();
     }
     loader = new GLTFLoader();
+    // The scene files are compressed with EXT_meshopt_compression (here by scripts/seal/seal.py).
+    loader.setMeshoptDecoder(MeshoptDecoder);
     for (const slot of manifest.slots) {
       if (slot.after > 0) { pending.push(slot); continue; }
       const g = await loader.loadAsync(new URL(slot.src, base).href);

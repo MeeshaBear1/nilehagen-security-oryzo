@@ -66,9 +66,9 @@ p { margin: 0; max-width: 62ch; text-wrap: pretty; hyphens: manual; }
 .masthead { position: fixed; z-index: 31; top: var(--s4); left: var(--gutter); display: flex; align-items: center; gap: var(--s4); min-height: 2.75rem; pointer-events: none; }
 .stage-brand { margin: 0; font-weight: 800; font-size: 1.0625rem; letter-spacing: -.01em; text-shadow: 0 1px 2px rgb(0 0 0 / .75), 0 0 18px rgb(0 0 0 / .5); }
 .pill { display: none; align-items: center; padding-left: var(--s4); border-left: 1px solid var(--rule); font: 700 .75rem/1 var(--font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); text-shadow: 0 1px 2px rgb(0 0 0 / .8), 0 0 18px rgb(0 0 0 / .6); }
-/* Item 5: past the first screen a shade sits behind the top bar so no line reads through it; under the console it is a band. */
-body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; height: 6.5rem; pointer-events: none; background: linear-gradient(180deg, rgb(0 9 12 / .88) 0, rgb(0 9 12 / .62) 45%, rgb(0 9 12 / 0) 100%); opacity: 0; }
-.is-scrolled body::before { opacity: 1; }
+/* Item 5: a shade sits behind the top bar from the first screen on, so the links hold 4.5:1 over the mat's bright grid and
+   no line reads through them once the page scrolls; under the console it is a band. */
+body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; height: 6.5rem; pointer-events: none; background: linear-gradient(180deg, rgb(0 9 12 / .88) 0, rgb(0 9 12 / .62) 45%, rgb(0 9 12 / 0) 100%); }
 .is-banded body::before { height: calc(var(--s4) * 2 + 2.75rem); background: color-mix(in srgb, var(--ground-2) 94%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--rule); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
 @media (prefers-reduced-motion: no-preference) { body::before { transition: opacity .3s var(--ease-out), height .3s var(--ease-out); } }
 @media (max-width: 47.99rem) { .masthead { position: absolute; } }
@@ -105,8 +105,8 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 
 .btn, .gate-approve, .gate-reject, .gate-actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 var(--s5); border-radius: var(--radius); border: 1px solid var(--rule); background: var(--surface-2); color: var(--ink); font: 700 .9375rem/1 var(--font-body); cursor: pointer; text-decoration: none; }
 .btn:hover, .gate-approve:hover, .gate-reject:hover, .gate-actions button:hover { border-color: var(--ink-2); }
-.btn-go, .gate-approve, .gate[data-edited] .gate-actions [data-gate-check], .gate:not([data-edited]) .gate-rewrite { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn-go:hover, .gate-approve:hover, .gate[data-edited] .gate-actions [data-gate-check]:hover, .gate:not([data-edited]) .gate-rewrite:hover { background: #ffc153; border-color: #ffc153; color: var(--accent-ink); }
+.btn-go, .gate-approve, .gate[data-edited] .gate-actions [data-gate-check] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn-go:hover, .gate-approve:hover, .gate[data-edited] .gate-actions [data-gate-check]:hover { background: #ffc153; border-color: #ffc153; color: var(--accent-ink); }
 
 .gate-record-wrap { overflow-x: auto; padding: 0 var(--s4); }
 .gate-record-wrap:focus-visible { outline-offset: -3px; }
@@ -127,6 +127,8 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .gate-record tr[data-broken] td { background: color-mix(in srgb, var(--fail) 22%, transparent); }
 .gate-rewrite { white-space: nowrap; min-height: 2.75rem; padding: 0 var(--s2); border: 1px solid var(--rule); border-radius: var(--radius); background: none; color: var(--ink); font: 600 .8125rem/1 var(--font-body); cursor: pointer; }
 .gate-rewrite:hover { border-color: var(--accent); color: var(--accent); }
+/* Before any edit each row invites a rewrite in the accent's outline, so the filled accent stays for the one next step. */
+.gate:not([data-edited]) .gate-rewrite { border-color: var(--accent); color: var(--accent); }
 @keyframes fresh { from { background: color-mix(in srgb, var(--accent) 35%, transparent); } }
 
 .gate-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); padding: var(--s4) var(--s5) var(--s5); }
@@ -314,7 +316,10 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .stage-poster img { object-fit: cover; }
 .stage-canvas { display: block; opacity: 0; }
 .stage.is-live .stage-canvas { opacity: 1; transition: opacity .6s var(--ease-out); }
-.stage-title { position: absolute; z-index: 3; left: var(--gutter); top: 50%; translate: 0 -50%; max-width: 8.6em; font-size: clamp(2.75rem, 4.9vw, 5rem); line-height: 1.02; letter-spacing: -.035em; text-shadow: 0 2px 28px rgb(0 20 22 / .55); }
+/* The headline stops short of seal 1. The seal is framed by height, so its left rim sits near 50vw - 17.4vh on a
+   desktop screen, and the headline's longest line runs 7.64em: the size is the smaller of 4.4vw and what fits
+   between the gutter and the rim with 1.5rem to spare. scripts/check-title.mjs holds it at nine sizes. */
+.stage-title { position: absolute; z-index: 3; left: var(--gutter); top: 50%; translate: 0 -50%; max-width: 8.6em; font-size: clamp(2.25rem, min(4.4vw, (50vw - 17.4vh - var(--gutter) - 1.5rem) / 7.7), 4.5rem); line-height: 1.02; letter-spacing: -.035em; text-shadow: 0 2px 28px rgb(0 20 22 / .55); }
 .stage-still { position: absolute; z-index: 3; right: var(--gutter); bottom: var(--s5); margin: 0; padding: var(--s2) var(--s3); background: var(--ground-2); border: 1px solid var(--rule); border-radius: var(--radius); font-size: .8125rem; color: var(--ink-2); max-width: 30ch; }
 .stage.is-scroll:not(.is-still) .stage-still { position: absolute !important; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .stage.is-still .stage-still { display: block; }
@@ -408,7 +413,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-foot { display: contents; }
   .gate-actions { position: sticky; z-index: 2; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding: var(--s3); background: color-mix(in srgb, var(--ground-2) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--rule); }
   .gate-actions [data-gate-check] { grid-column: 1 / -1; }
-  .gate-actions button { padding: 0 var(--s2); font-size: .875rem; }
+  .gate-actions button { padding: 0 var(--s1); font-size: .8125rem; }
   .gate-foot > .more { padding: 0 var(--s4) var(--s4); }
   .gate-record caption .gate-signed { float: none; display: block; margin-top: var(--s1); }
   .gate-record tr[data-broken] { border-color: var(--fail); background: color-mix(in srgb, var(--fail) 16%, var(--ground)); }
@@ -417,4 +422,21 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   [data-gate-record] tr.is-checking { background: color-mix(in srgb, var(--accent) 16%, var(--ground)); }
   [data-gate-record] tr.is-checking td { background: none; }
   html.is-banded { scroll-padding-top: 6rem; }
+}
+
+/* At a desk the console stands whole on a 1440 by 900 screen with four or more rows in the record: the eight requests
+   and the record's rows are set tighter than the phone's cards, and the record's buttons are a desk's size. */
+@media (min-width: 62.01rem) {
+  .gate { grid-template-columns: minmax(12.5rem, 14.5rem) minmax(0, 1fr); }
+  .gate-requests { padding: var(--s4); }
+  .gate-requests button, .gate-requests li > span { padding: var(--s1) var(--s2); }
+  .gate-record { min-width: 0; }
+  .gate-record th:nth-child(7) { width: 14.5%; } .gate-record th:nth-child(8) { width: 11.5%; }
+  .gate-agent { font-size: .6875rem; }
+  .gate-label { font-size: .9375rem; line-height: 1.25; }
+  .gate-verdict { padding: var(--s4) var(--s5); }
+  .gate-record caption { padding-top: var(--s3); }
+  .gate-record td { padding-top: var(--s1); padding-bottom: var(--s1); }
+  .gate-record .gate-rewrite { min-height: 2.25rem; }
+  .gate-foot { padding: var(--s3) var(--s5) var(--s4); }
 }

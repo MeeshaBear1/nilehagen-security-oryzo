@@ -1,0 +1,3 @@
+# Scenes that keep their light live, one per line: <file> | <reason>. Read by fathom's bake.mjs check.
+media/seal/seal.glb | polished turned steel: its light is the key's specular and the HDR's reflection, which move with the stage's camera and key light, so baking it would freeze a highlight that has to travel; the ambient occlusion of the cuts, knurl and grooves is baked in Blender (scripts/seal/seal.py)
+media/seal/chain.glb | polished turned steel, as seal.glb: specular live, ambient occlusion baked in Blender (scripts/seal/seal.py)
