@@ -17,10 +17,17 @@
   --accent: #f9ad26;
   --accent-ink: #1c0e00;
   --fail: #ff9c8a;
-  /* Daylight from the seal's window, the band of it that drifts over the chapters, and the seconds one band takes to pass. */
+  /* Daylight from the seal's window: the bands of it that drift over the chapters, two layers of broken cloud, each with
+     its spacing and the seconds one band takes to pass. One layer alone repeats, so two looks 12 or 24 s apart found the
+     12 s layer where it was (build/instruments/final-r20: 30.8, then 17.4 percent on the same source). The second layer
+     crosses at its own angle every 40 s, so it is never back in place when the first is; measured one shot a second for
+     30 s, the two together move a screen of the controls chapter by 37 to 51 percent at every gap from 5 to 30 s, where
+     the first alone fell to 4 percent at 24 s (build/instruments/r21/band-probe.txt). */
   --window: #dcefe9;
   --sky: 1200px;
   --sky-period: 12s;
+  --sky-b: 1500px;
+  --sky-b-period: 40s;
 
   --font-body: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-hash: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -83,21 +90,29 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
    to the sheet (.sky), drawn only while the sheet is on screen, so the light reaches the gate as the sheet rises over
    the seal and never falls on the seal's own scene; the two start together, so the bands run on across the sheet's
    lower edge. The light takes no input, and is absent for a reader who asks for less motion. It moves by transform
-   alone, a band's width at a time, so the drift costs the browser no repaint. A second full-screen layer at its own
-   period was tried in round 19 and left out: the liveness instrument read it no better (18.9 against 18.5 percent,
-   build/instruments/r19/liveness-r19b.txt), and it doubled the full-screen layers drawn over the chapters. */
+   alone, a band's width at a time, so the drift costs the browser no repaint. A second, fainter layer of cloud crosses
+   at its own angle and pace (html::after and .sky::after). Round 19 left a fainter one out when it read no better than one
+   layer (18.9 against 18.5 percent, build/instruments/r19/liveness-r19b.txt); round 21 put it back as strong as the
+   first, because one layer alone reads still to any two looks a whole number of its periods apart. Where the two
+   brightest bands cross, the ground takes a quarter of the daylight, and the faintest words, --ink-2 on --ground-2,
+   still read at 5.6 to 1. */
 .sky { display: none; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   body::after, .sky::before { content: ""; position: fixed; z-index: 5; top: calc(var(--sky) * -.4226 - 60px); left: calc(var(--sky) * -.9063 - 60px); right: 0; bottom: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s var(--ease-out);
     background: repeating-linear-gradient(115deg, transparent 0, color-mix(in srgb, var(--window) 4.4%, transparent) calc(var(--sky) * .11), color-mix(in srgb, var(--window) 12.5%, transparent) calc(var(--sky) * .25), color-mix(in srgb, var(--window) 10%, transparent) calc(var(--sky) * .35), color-mix(in srgb, var(--window) 12%, transparent) calc(var(--sky) * .45), color-mix(in srgb, var(--window) 5%, transparent) calc(var(--sky) * .6), color-mix(in srgb, var(--window) 1%, transparent) calc(var(--sky) * .72), transparent calc(var(--sky) * .85), transparent var(--sky));
     animation: weather var(--sky-period) linear infinite; }
   .is-banded body::after, .sky::before { opacity: 1; }
+  html::after, .sky::after { content: ""; position: fixed; z-index: 5; top: calc(var(--sky-b) * -.6428 - 60px); left: calc(var(--sky-b) * -.766 - 60px); right: 0; bottom: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s var(--ease-out);
+    background: repeating-linear-gradient(130deg, transparent 0, color-mix(in srgb, var(--window) 4.4%, transparent) calc(var(--sky-b) * .11), color-mix(in srgb, var(--window) 12.5%, transparent) calc(var(--sky-b) * .25), color-mix(in srgb, var(--window) 10%, transparent) calc(var(--sky-b) * .35), color-mix(in srgb, var(--window) 12%, transparent) calc(var(--sky-b) * .45), color-mix(in srgb, var(--window) 5%, transparent) calc(var(--sky-b) * .6), color-mix(in srgb, var(--window) 1%, transparent) calc(var(--sky-b) * .72), transparent calc(var(--sky-b) * .85), transparent var(--sky-b));
+    animation: weather-b var(--sky-b-period) linear infinite; }
+  html.is-banded::after, .sky::after { opacity: 1; }
   .sky { display: block; position: absolute; z-index: -1; inset: 0; clip-path: inset(0); pointer-events: none; visibility: hidden; }
   .is-sheet .sky { visibility: visible; }
   .diagram, .doc-card { position: relative; z-index: 6; }
 }
 @keyframes weather { from { transform: none; } to { transform: translate(calc(var(--sky) * .9063), calc(var(--sky) * .4226)); } }
-@media (max-width: 47.99rem) { .masthead { position: absolute; } :root { --sky: 640px; } }
+@keyframes weather-b { from { transform: none; } to { transform: translate(calc(var(--sky-b) * .766), calc(var(--sky-b) * .6428)); } }
+@media (max-width: 47.99rem) { .masthead { position: absolute; } :root { --sky: 640px; --sky-b: 800px; } }
 .pill.is-on { display: flex; }
 .pill-label { display: block; }
 
@@ -173,7 +188,8 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .chapter-text h2 { margin-bottom: var(--s1); }
 .chapter-fig { grid-column: 6 / -1; margin: 0; align-self: start; }
 .chapter-fig figcaption { padding-top: var(--s3); font-size: .875rem; color: var(--ink-2); max-width: 70ch; }
-.chapter--alt { background: var(--ground-2); }
+/* The lighter ground eases into the next chapter's, so no hard step sits under the chapter's last line (review 10, finding 4). */
+.chapter--alt { background: linear-gradient(var(--ground-2) calc(100% - 10rem), var(--ground)); }
 .chapter--alt .chapter-text { grid-column: 8 / -1; grid-row: 1; }
 .chapter--alt .chapter-fig { grid-column: 1 / span 7; grid-row: 1; }
 
@@ -439,8 +455,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-record td::before { content: none; }
   .gate-record td:nth-child(1) { grid-area: n; align-self: start; font-weight: 700; }
   .gate-record td:nth-child(2) { grid-area: t; font-size: .8125rem; color: var(--ink-2); }
-  .gate-record td:nth-child(3) { grid-area: g; }
-  .gate-record td:nth-child(4) { grid-area: x; color: var(--ink-2); }
+  /* The agent and the action are set a step smaller than the card, so the longest of each reads whole (review 10, finding 7). */
+  .gate-record td:nth-child(3) { grid-area: g; font-size: .8125rem; }
+  .gate-record td:nth-child(4) { grid-area: x; color: var(--ink-2); font-size: .8125rem; }
   .gate-record td:nth-child(5) { grid-area: a; text-align: right; overflow: visible; }
   .gate-record td:nth-child(6) { grid-area: h; }
   .gate-record td:nth-child(7) { grid-area: s; }
@@ -473,7 +490,12 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-requests { padding: var(--s4); }
   .gate-requests button, .gate-requests li > span { padding: var(--s1) var(--s2); }
   .gate-record { min-width: 0; }
-  .gate-record th:nth-child(7) { width: 14.5%; } .gate-record th:nth-child(8) { width: 11.5%; }
+  /* Each agent and action reads whole on one line, never split at its hyphen (review 10, finding 7), and so does each
+     answer. The widths are each column's longest entry at 1440, measured, with a little air. */
+  .gate-record-wrap { padding: 0 var(--s3); }
+  .gate-record th:nth-child(1) { width: 3.5%; } .gate-record th:nth-child(2) { width: 15%; } .gate-record th:nth-child(3) { width: 15.8%; } .gate-record th:nth-child(4) { width: 13.2%; } .gate-record th:nth-child(5) { width: 16.6%; } .gate-record th:nth-child(6) { width: 13.3%; } .gate-record th:nth-child(7) { width: 13.3%; } .gate-record th:nth-child(8) { width: 9.3%; }
+  .gate-record td:nth-child(5) { white-space: nowrap; }
+  .gate-record td:nth-child(3), .gate-record td:nth-child(4) { white-space: nowrap; overflow-wrap: normal; }
   .gate-agent { font-size: .6875rem; }
   .gate-label { font-size: .9375rem; line-height: 1.25; }
   .gate-verdict { padding: var(--s4) var(--s5); }
@@ -481,4 +503,16 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-record td { padding-top: var(--s1); padding-bottom: var(--s1); }
   .gate-record .gate-rewrite { min-height: 2.25rem; }
   .gate-foot { padding: var(--s3) var(--s5) var(--s4); }
+}
+/* Under 1440 the console takes the chapter's full width below its heading, so the record keeps every name whole
+   without a sideways scroll (at 1280 the side column left the record 521 px). */
+@media (min-width: 62.01rem) and (max-width: 89.99rem) {
+  .gate-col, .chapter--gate .chapter-text { grid-column: 1 / -1; grid-row: auto; }
+}
+/* From 1440 up the console takes nine of the twelve columns, the record about 750 px, and the heading sets a step
+   smaller in the three that remain. */
+@media (min-width: 90rem) {
+  .chapter--gate .chapter-text { grid-column: 1 / span 3; }
+  .gate-col { grid-column: 4 / -1; }
+  .chapter--gate .chapter-text h2 { font-size: clamp(2.25rem, 3vw, 3.25rem); }
 }

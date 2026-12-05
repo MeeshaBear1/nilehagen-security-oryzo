@@ -1,8 +1,8 @@
 // check-seals.mjs: the seals carry the record the console makes. Run by npm run check.
 // Rebuilds entries 1 to 4 from gate.js's EXAMPLE and compares each hash, parent and answer with what
 // scripts/seal/seal.py struck into the GLBs (written as node extras beside the engraving it cuts),
-// with media/seal/record.json, with the seal labels and the static first row in index.html, and checks that the
-// console opens on entry 1 at its pinned time. Exit 1 names every mismatch.
+// with media/seal/record.json, with the seal labels and the static rows in index.html, and checks that the
+// console opens on all four entries at their pinned times. Exit 1 names every mismatch.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as gateJs from '../js/gate.js';
@@ -44,10 +44,16 @@ const tampered = struck.get('seal-3-face-rewritten');
 if (!tampered || tampered.hash !== gate.entries[2].hash || tampered.decision === gate.entries[2].decision) {
   fails.push('seal 3: the rewritten face must keep entry 3\'s hash and strike a different answer');
 }
-const row = html.match(/<tr data-seq="1">[\s\S]*?title="([0-9a-f]{64})"/)?.[1];
-if (row !== gate.entries[0].hash) fails.push(`index.html static row 1 reads ${short(row)}, the gate computes ${short(gate.entries[0].hash)}`);
-if (!read('js/gate-ui.js').toString().includes('ask(REQUESTS.find((r) => r.key === EXAMPLE[0].key), EXAMPLE[0].at)')) {
-  fails.push('js/gate-ui.js must open the console on EXAMPLE[0] at its pinned time');
+// The console, and the page without JavaScript, open on all four entries the seals carry (review 10, finding 7):
+// a record shorter than the seals, or a later entry stamped with the reader's clock, shows hashes no seal carries.
+const rows = [...html.matchAll(/<tr data-seq="(\d+)">[\s\S]*?title="([0-9a-f]{64})"/g)];
+if (rows.length !== gate.entries.length) fails.push(`index.html shows ${rows.length} static rows, the seals carry ${gate.entries.length}`);
+for (const e of gate.entries) {
+  const row = rows.find((m) => +m[1] === e.seq)?.[2];
+  if (row !== e.hash) fails.push(`index.html static row ${e.seq} reads ${short(row)}, the gate computes ${short(e.hash)}`);
+}
+if (!read('js/gate-ui.js').toString().includes('for (const e of EXAMPLE) await ask(REQUESTS.find((r) => r.key === e.key), e.at)')) {
+  fails.push('js/gate-ui.js must open the console on every EXAMPLE entry at its pinned time');
 }
 
 // The tamper beat says what the verifier reports: rewrite entry 3 and the check stops there, entry 4 unread; re-hash

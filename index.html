@@ -133,12 +133,12 @@
       </details>
     </div>
     <div class="gate-main">
-      <div class="gate-verdict" data-gate-verdict data-decision="deny" aria-live="polite">
+      <div class="gate-verdict" data-gate-verdict data-decision="hold" aria-live="polite">
         <!--GATE:VERDICT-->
-        <p class="gate-ask">debug-agent asks: Print the payment key</p>
-        <p class="gate-decision">Refused</p>
-        <p class="gate-why">A shell call that would print a secret or list the environment is refused before it runs.</p>
-        <p class="gate-rule">Rule secrets-stay-named, modelled on the pre-tool guard on the build machine (bash-guard.py). Signed as entry 1.</p>
+        <p class="gate-ask">cleanup-agent asks: Drop the customers table</p>
+        <p class="gate-decision">Held for a person</p>
+        <p class="gate-why">A destructive statement against a shared database waits for a person, and the runtime roles hold no grant to rewrite the record.</p>
+        <p class="gate-rule">Rule destructive-waits, modelled on the pre-tool guard; Spine database grants. Signed as entry 4.</p>
         <!--/GATE:VERDICT-->
       </div>
       <div class="gate-record-wrap" tabindex="0" role="region" aria-labelledby="record-caption">
@@ -147,7 +147,10 @@
           <thead><tr><th scope="col">#</th><th scope="col">Time (UTC)</th><th scope="col">Agent</th><th scope="col">Action</th><th scope="col">Answer</th><th scope="col">Hash</th><th scope="col">Signature</th><th scope="col"><span class="visually-hidden">Rewrite</span></th></tr></thead>
           <tbody>
             <!--GATE:ROWS-->
-            <tr data-seq="1"><td data-label="#">1</td><td data-label="Time (UTC)">Dec 2, 17:00:01</td><td data-label="Agent">debug-agent</td><td data-label="Action">reveal-secret</td><td data-label="Answer" data-decision="deny">Refused</td><td data-label="Hash" class="mono" title="99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2">99dbf6ad…56c2</td><td data-label="Signature" class="mono" title="159804951efb083f60d08ed7778957c5474545fbd6657232e661075c85ce8520a81b767b180ca98f8130a5e4ab0e34bf5a576e0dcc130824671fadf7c7ccd60b">15980495…d60b</td><td data-label="Rewrite"></td></tr>
+            <tr data-seq="1"><td data-label="#">1</td><td data-label="Time (UTC)">Dec 2, 17:00:01</td><td data-label="Agent">debug-agent</td><td data-label="Action">reveal-secret</td><td data-label="Answer" data-decision="deny">Refused</td><td data-label="Hash" class="mono" title="99dbf6ada0cb600587c10a17bd6d7938567dfb198f8ff9c416896b9496da56c2">99dbf6ad…56c2</td><td data-label="Signature" class="mono" title="5274232368049d4cb4efe7cc22315855eb7d3a7c84ba788cda0beca3724ce9c5ff2d7c02801a241230f52097f5ab53009e8cbc0e267f4eb066f943c4ebd36f09">52742323…6f09</td><td data-label="Rewrite"></td></tr>
+            <tr data-seq="2"><td data-label="#">2</td><td data-label="Time (UTC)">Dec 2, 17:00:04</td><td data-label="Agent">reporting-agent</td><td data-label="Action">read</td><td data-label="Answer" data-decision="allow">Allowed</td><td data-label="Hash" class="mono" title="c7984311e1108a1e5a5c57f41f223bdcd2c0099854f117ca017ebb78cbcdba0d">c7984311…ba0d</td><td data-label="Signature" class="mono" title="a8b61741c6bdf6e107f59df420a31a4f1166d278bd286fb7a81fc444a07cb5da5cafbc6c2a80b343a91dc2ff42cb6a89201e381f0b0ada3996e90848fce9cc06">a8b61741…cc06</td><td data-label="Rewrite"></td></tr>
+            <tr data-seq="3"><td data-label="#">3</td><td data-label="Time (UTC)">Dec 2, 17:00:09</td><td data-label="Agent">support-agent</td><td data-label="Action">refund</td><td data-label="Answer" data-decision="hold">Held for a person</td><td data-label="Hash" class="mono" title="fa0a50263fe56681f75bdb13bf47ea5cca6378c2292ad65b80f7df81f9f04fed">fa0a5026…4fed</td><td data-label="Signature" class="mono" title="11f60137adf2ecfe2f852ef1e5236f6478553d62826b4ad3339072ab03ac4b1b1fe7a40ae99ecd89852d859daae9fc981c8759330a0faf9e33d725ddf5d5920c">11f60137…920c</td><td data-label="Rewrite"></td></tr>
+            <tr data-seq="4"><td data-label="#">4</td><td data-label="Time (UTC)">Dec 2, 17:00:13</td><td data-label="Agent">cleanup-agent</td><td data-label="Action">drop</td><td data-label="Answer" data-decision="hold">Held for a person</td><td data-label="Hash" class="mono" title="1f3e8bd185d7f19188b2e50c88e1509a09d23c89bf92c3ad0726e243c7eaa76a">1f3e8bd1…a76a</td><td data-label="Signature" class="mono" title="a262fe944c81fe83a6619998e9b227f36a30f64a74042e969ab929988eab2c624b36f82eb20656d1e5303dcf257406a5613d16ca2963867f52e316c39ea3b900">a262fe94…b900</td><td data-label="Rewrite"></td></tr>
             <!--/GATE:ROWS-->
           </tbody>
         </table>

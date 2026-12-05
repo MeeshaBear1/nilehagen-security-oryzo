@@ -152,6 +152,12 @@ export async function mountGate(root) {
       : 'Downloaded. Run node verify.mjs gate-record.json from the repository to check it on your own machine.');
   });
 
+  // The example record: the four entries the seals carry, at their pinned times, so each hash is the one struck on its
+  // seal, and the verdict shown is entry 4's, the drop held for a person. Only entries from 5 on take the reader's clock.
+  async function seed() {
+    for (const e of EXAMPLE) await ask(REQUESTS.find((r) => r.key === e.key), e.at);
+  }
+
   $(root, '[data-gate-reset]').addEventListener('click', async () => {
     signer = await makeSigner();
     ledger = new Ledger(signer);
@@ -159,13 +165,11 @@ export async function mountGate(root) {
     delete root.dataset.edited;
     list.querySelectorAll('button[data-key]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
     algOut.textContent = signer.alg;
-    renderRecord();
-    verdict.replaceChildren();
-    say('A new signing key was made in this browser, and the record is empty.');
+    await seed();
+    say('A new signing key was made in this browser, and the record starts again from the four entries on the seals.');
   });
 
   root.dataset.live = 'true';
-  // The console opens on entry 1 of the example record, at its pinned time, so its hash is the one struck on seal 1.
-  await ask(REQUESTS.find((r) => r.key === EXAMPLE[0].key), EXAMPLE[0].at);
+  await seed();
   say('Pick a request. Then rewrite any past entry and check the record.', 'info', false);
 }
