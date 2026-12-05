@@ -36,17 +36,21 @@ const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), 
 // were cut across it, so they keep a round highlight.
 const TURN = { 'face steel': 0.55, 'turned steel': 0.7, 'cut steel': 0.55 };
 
-// The floor of each cut is frosted, and frost reads against polish both ways: dark beside the bright lobe, pale beside
-// the dark one. A fixed matte grey vanished wherever the turned highlight matched it (review 4: the R of ENTRY, the D
-// of REFUSED), and a blackened floor vanished in the dark lobe (review 5: REF of REFUSED at the tilt). So the floor is
-// first lit as the polished face around it (FILL, the face's colour, roughness and turn), and that brightness picks the
-// frost: under FROST it shows pale, at least 1.6 times FROST and 2.5 times the face; over it, a tenth of the face. Every
-// letter keeps at least that contrast except in the thin band where the face crosses FROST. FROST is in the renderer's
-// linear light before tone mapping, and goes out with the light (mood.lit). The walls stay bare steel (WALL), so a
-// letter keeps a fine edge where the room catches them. The geometry and its baked occlusion are unchanged.
+// The floor of each cut is a matte cut lit by its own light, not by the polish's reflection: the key light by its angle
+// to the face (and the window's shadow), the room and the hemisphere light as a diffuse surface sees them, and a small
+// fill of its own (FLOOR.fill, out with mood.lit), all darkened by the baked occlusion of the cut. So a letter reads pale
+// wherever the polish around it is darker, at every angle. Where the polish comes within FLOOR.gap of that tone or
+// outshines it, a thin stroke goes dark under it instead, at a third of the polish (FLOOR.under), so no small letter
+// sinks into the turned highlight. The polish there is the floor shaded as the face itself (FILL: the face's colour,
+// roughness and turn). The numeral at the centre never takes the dark (inside FLOOR.numeral of the axis, the small
+// letters all lie beyond 0.3): its broad pale floor holds against the polish everywhere, and a switch on it split it
+// into a pale half and a dark half, or notched its edges where the highlight crossed. Each earlier floor vanished
+// somewhere: a fixed grey in the turned highlight (review 4), a black floor in the dark lobe (review 5), a frost keyed to
+// the face (review 6), and the own-lit floor alone in the highlight's shoulder on the first screen (round 16's first
+// try, the E of REFUSED). The walls stay bare steel (WALL). The geometry and its baked occlusion are unchanged.
+const FLOOR = { color: 0.4, fill: 0.1, gap: 1.6, under: 3, numeral: 0.26 };
 const FILL = { 'cut steel': { color: 0.56, roughness: 0.27 } };
 const WALL = { color: 0.5, roughness: 0.36 };
-const FROST = 0.1;
 
 // The glTF loader makes standard materials; anisotropy needs the physical one. Same maps, same numbers.
 const KEEP = ['name', 'color', 'roughness', 'metalness', 'map', 'roughnessMap', 'metalnessMap', 'aoMap', 'aoMapIntensity',
@@ -79,7 +83,7 @@ uniform vec3 shadeSun;
 uniform float shadeY;
 uniform float matBounce;
 uniform vec3 matTint;
-uniform float frost;
+uniform float floorFill;
 varying vec3 vShadeWorld;
 varying vec3 vTurnAxis;
 varying vec3 vTurnCentre;
@@ -125,14 +129,24 @@ void main() {`)
   }`)
       .replace('#include <opaque_fragment>', `${fill ? `{
     float floorW = 1.0 - smoothstep(0.4, 0.8, 1.0 - abs(dot(normal, vTurnAxis)));
-    float lum = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
-    vec3 pale = vec3(1.0, 0.97, 0.93) * max(2.5 * lum, 1.6 * frost);
-    vec3 cut = mix(pale, 0.1 * outgoingLight, smoothstep(0.85 * frost, 1.15 * frost, lum));
+    float occ = 1.0;
+#ifdef USE_AOMAP
+    occ = ambientOcclusion;
+#endif
+    vec3 keyE = vec3(0.0);
+#if NUM_DIR_LIGHTS > 0
+    keyE = directionalLights[0].color * max(dot(geometryNormal, directionalLights[0].direction), 0.0) * (1.0 - 0.94 * plateShade());
+#endif
+    vec3 cut = vec3(${FLOOR.color.toFixed(3)}) * (RECIPROCAL_PI * ((irradiance + iblIrradiance) * occ + keyE * mix(1.0, occ, 0.5)) + floorFill * occ);
+    float over = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)) * ${FLOOR.gap.toFixed(3)} / max(dot(cut, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
+    vec3 rad = -vViewPosition - vTurnCentre;
+    rad -= vTurnAxis * dot(rad, vTurnAxis);
+    cut = mix(cut, outgoingLight / ${FLOOR.under.toFixed(3)}, smoothstep(0.95, 1.05, over) * smoothstep(${FLOOR.numeral.toFixed(3)}, ${(FLOOR.numeral + 0.03).toFixed(3)}, length(rad)));
     outgoingLight = mix(outgoingLight, cut, floorW);
   }` : ''}
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (fill ? 'seal-steel-shade-fill' : 'seal-steel-shade');
+  m.customProgramCacheKey = () => (fill ? 'seal-steel-shade-floor-3' : 'seal-steel-shade');
   m.needsUpdate = true;
 }
 
@@ -142,7 +156,7 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
     U = {
       shadeK: { value: 1 }, shadeLine: { value: new THREE.Vector4(SHADE.nx, SHADE.nz, SHADE.c, SHADE.pen) },
       shadeSun: { value: new THREE.Vector3(0, 1, 0) }, shadeY: { value: 0 },
-      matBounce: { value: 1 }, frost: { value: FROST }, matTint: { value: new THREE.Vector3(...BOUNCE) },
+      matBounce: { value: 1 }, floorFill: { value: FLOOR.fill }, matTint: { value: new THREE.Vector3(...BOUNCE) },
     };
     const k = manifest.key, d = new THREE.Vector3(...k.pos).sub(new THREE.Vector3(...k.target)).normalize();
     U.shadeSun.value.copy(d);
@@ -338,7 +352,7 @@ export function frame({ THREE, scene, camera, renderer, mood, key }) {
   // The room photo fades to the ground colour at its edges, so the background dims with it and no plane edge shows.
   if (ground) scene.background.copy(ground).multiplyScalar(mood.room);
   U.shadeK.value = mood.gobo ?? 0;
-  U.frost.value = FROST * (mood.lit ?? 1);
+  U.floorFill.value = FLOOR.fill * (mood.lit ?? 1);
   U.shadeY.value = y;
   const s1 = pivots[0];
   if (s1) {

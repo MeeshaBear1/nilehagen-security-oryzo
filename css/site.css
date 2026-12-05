@@ -424,7 +424,8 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-record td:last-child { grid-area: r; overflow: visible; }
   .gate-rewrite { min-height: 2.75rem; padding: 0 var(--s3); }
   .gate-foot { display: contents; }
-  .gate-actions { position: sticky; z-index: 2; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding: var(--s3); background: color-mix(in srgb, var(--ground-2) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--rule); }
+  /* The buttons sit under the record, in the flow: a bar stuck to the screen's foot rode over the entries as they scrolled. */
+  .gate-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding: var(--s3); border-top: 1px solid var(--rule); }
   .gate-actions [data-gate-check] { grid-column: 1 / -1; }
   .gate-actions button { padding: 0 var(--s1); font-size: .8125rem; }
   .gate-foot > .more { order: 1; padding: 0 var(--s4) var(--s4); }

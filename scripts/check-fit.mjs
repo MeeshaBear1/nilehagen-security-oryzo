@@ -3,11 +3,17 @@
 // clear of any other seal's rim (on a phone the second row of seals stands under the first row's labels, and the rims
 // cut through the hashes). Run by npm run check. The seals and labels are placed exactly as src/seal/scene.js places
 // them, from media/seal/stage.json through the engine's own timeline functions.
+// Second, no seal crosses the words beside it. Over the whole scroll, on both layouts, while a beat's words show at all
+// (its opacity over 0.05), every seal's outline keeps at least WORDS_CLEAR pixels from every line of those words, the
+// lines as build/review/lines.mjs measured them on the served page (scripts/beat-lines.json) and moved by the beat's
+// own translate as it fades. Review 6 saw seal 1 pass through the chain's words on a phone (frame #32).
+//   MANIFEST=<file> node scripts/check-fit.mjs checks another manifest, so a failing one can be shown failing;
+//   LINES=<file> swaps the measured lines the same way, so a stale measure can be shown failing.
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { cameraAt, trackAt, moodAt, pick } from '../src/fathom/stage.js';
 
-const manifest = JSON.parse(readFileSync(new URL('../media/seal/stage.json', import.meta.url)));
+const manifest = JSON.parse(readFileSync(process.env.MANIFEST ?? new URL('../media/seal/stage.json', import.meta.url)));
 const R = 1, T = 0.3, LABEL_DROP = 1.18;           // seal radius and thickness; scene.js hangs each label 1.18 units below
 const LINE = 13 * 1.55, GAP = 2, LABEL_W = 130;    // css/site.css: .seal-labels li, 13 px at line-height 1.55
 const CLEAR = 20, EDGE = 8;                         // the clearance asked for, and the margin to the viewport's edge
@@ -60,5 +66,59 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
   if (!checked) fails.push(`${layout}: no frame of the chain was checked; the labels never show`);
   else console.log(`${layout}: ${checked} frames, nearest label to another seal ${worst === Infinity ? 'none in line' : `${worst.toFixed(1)} px (${at})`}`);
 }
+// The words. Each beat's text in index.html must still be the text that was measured, or the lines are stale.
+const WORDS_CLEAR = 12, SHOWN = 0.05, BEAT_KEY = { turn: 'b1', chain: 'b2', tamper: 'b3' };
+const lines = JSON.parse(readFileSync(process.env.LINES ?? new URL('./beat-lines.json', import.meta.url)));
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+for (const beat of Object.keys(BEAT_KEY)) {
+  const m = html.match(new RegExp(`<article class="beat" data-beat="${beat}"[^>]*>([\\s\\S]*?)</article>`));
+  const text = m ? m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : null;
+  if (text !== lines.text[beat]) fails.push(`the ${beat} beat's words changed since they were measured; run node build/review/lines.mjs <url>`);
+}
+// A seal's outline on screen: the convex hull of both faces' rims, projected.
+const hull = (pts) => {
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => { const h = []; for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return [...half(pts), ...half([...pts].reverse())];
+};
+const inside = (poly, [x, y]) => poly.every((a, i) => { const b = poly[(i + 1) % poly.length]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0; });
+// Distance from the outline to a line's box: negative when they overlap.
+const gapTo = (poly, [l, t, r, b]) => {
+  if (poly.some(([x, y]) => x > l && x < r && y > t && y < b) || [[l, t], [r, t], [r, b], [l, b]].some((c) => inside(poly, c))) return -1;
+  return Math.min(...poly.map(([x, y]) => Math.hypot(Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - b))));
+};
+for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
+  const narrow = layout === 'narrow';
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 500);
+  cam.up.set(...manifest.up);
+  let worst = Infinity, at = null;
+  for (let p = 0; p <= 1.0001; p += 0.0025) {
+    const mood = moodAt(manifest.mood, p);
+    const shown = Object.entries(BEAT_KEY).filter(([, k]) => (mood[k] ?? 0) > SHOWN);
+    if (!shown.length) continue;
+    const c = cameraAt(pick(manifest.camera, narrow), p);
+    cam.position.set(...c.pos); cam.fov = c.fov; cam.lookAt(...c.target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    for (const n of [1, 2, 3, 4]) {
+      const tr = trackAt(pick(manifest.tracks[`seal-${n}-pivot`], narrow), p);
+      const o = new THREE.Object3D(); o.position.set(...tr.pos); o.rotation.set(...tr.rot.map((d) => d * Math.PI / 180)); o.updateMatrixWorld();
+      const pts = [];
+      for (let i = 0; i < 360; i += 2) for (const y of [-T / 2, T / 2]) {
+        const a = i * Math.PI / 180, q = new THREE.Vector3(R * Math.sin(a), y, R * Math.cos(a)).applyMatrix4(o.matrixWorld).project(cam);
+        if (q.z < 1) pts.push([(q.x + 1) / 2 * W, (1 - q.y) / 2 * H]);
+      }
+      const poly = hull(pts);
+      for (const [beat, k] of shown) {
+        const b = mood[k], dy = (1 - b) * 0.03 * H; // css/site.css: a beat rides 3svh low as it fades
+        for (const [l, t, r, bt] of lines[layout][k]) {
+          const gap = gapTo(poly, [l, t + dy, r, bt + dy]);
+          if (gap < worst) { worst = gap; at = `${layout} p ${p.toFixed(4)}: seal ${n} to the ${beat} words (shown ${b.toFixed(2)})`; }
+          if (gap < WORDS_CLEAR) fails.push(`${layout} p ${p.toFixed(4)}: seal ${n} ${gap < 0 ? 'crosses' : `sits ${gap.toFixed(1)} px from`} the ${beat} words (shown ${b.toFixed(2)}), under the ${WORDS_CLEAR} px asked for`);
+        }
+      }
+    }
+  }
+  console.log(`${layout}: nearest seal to any shown words ${worst < 0 ? 'crossing' : `${worst.toFixed(1)} px`} (${at})`);
+}
 if (fails.length) { for (const f of [...new Set(fails)].slice(0, 40)) console.error('FAIL', f); process.exit(1); }
-console.log(`PASS the chain fits: every seal in frame and every label at least ${CLEAR} px from another seal's rim`);
+console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim, and every seal at least ${WORDS_CLEAR} px from the words beside it`);
