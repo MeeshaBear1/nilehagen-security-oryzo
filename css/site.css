@@ -20,7 +20,7 @@
   /* Daylight from the seal's window, the band of it that drifts over the chapters, and the seconds one band takes to pass. */
   --window: #dcefe9;
   --sky: 1200px;
-  --sky-period: 16s;
+  --sky-period: 12s;
 
   --font-body: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-hash: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -77,14 +77,16 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 @media (prefers-reduced-motion: no-preference) { body::before { transition: opacity .3s var(--ease-out), height .3s var(--ease-out); } }
 /* The window's light on its own clock, below the seal. The broken cloud that crosses the seal's window crosses the page
    too: once the console reaches the top, soft bands of daylight drift over the chapters from the upper left, one band
-   every --sky-period, and where a band passes the dark ground takes about a tenth of the daylight. The layer sits over
-   the chapters and under the bar, takes no input, and is absent for a reader who asks for less motion. It moves by
-   transform alone, a band's width at a time, so the drift costs the browser no repaint. */
+   every --sky-period, and where a band passes the dark ground takes about an eighth of the daylight. The layer sits over
+   the chapters' ground and under the console, the diagrams and the bar, so every dark fill keeps its contrast (review 8,
+   finding 4); it takes no input, and is absent for a reader who asks for less motion. It moves by transform alone, a
+   band's width at a time, so the drift costs the browser no repaint. */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   body::after { content: ""; position: fixed; z-index: 5; top: calc(var(--sky) * -.4226 - 60px); left: calc(var(--sky) * -.9063 - 60px); right: 0; bottom: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s var(--ease-out);
-    background: repeating-linear-gradient(115deg, transparent 0, color-mix(in srgb, var(--window) 3.5%, transparent) calc(var(--sky) * .11), color-mix(in srgb, var(--window) 10%, transparent) calc(var(--sky) * .25), color-mix(in srgb, var(--window) 8%, transparent) calc(var(--sky) * .35), color-mix(in srgb, var(--window) 9.5%, transparent) calc(var(--sky) * .45), color-mix(in srgb, var(--window) 4%, transparent) calc(var(--sky) * .6), color-mix(in srgb, var(--window) .8%, transparent) calc(var(--sky) * .72), transparent calc(var(--sky) * .85), transparent var(--sky));
+    background: repeating-linear-gradient(115deg, transparent 0, color-mix(in srgb, var(--window) 4.4%, transparent) calc(var(--sky) * .11), color-mix(in srgb, var(--window) 12.5%, transparent) calc(var(--sky) * .25), color-mix(in srgb, var(--window) 10%, transparent) calc(var(--sky) * .35), color-mix(in srgb, var(--window) 12%, transparent) calc(var(--sky) * .45), color-mix(in srgb, var(--window) 5%, transparent) calc(var(--sky) * .6), color-mix(in srgb, var(--window) 1%, transparent) calc(var(--sky) * .72), transparent calc(var(--sky) * .85), transparent var(--sky));
     animation: weather var(--sky-period) linear infinite; }
   .is-banded body::after { opacity: 1; }
+  .diagram, .doc-card { position: relative; z-index: 6; }
 }
 @keyframes weather { from { transform: none; } to { transform: translate(calc(var(--sky) * .9063), calc(var(--sky) * .4226)); } }
 @media (max-width: 47.99rem) { .masthead { position: absolute; } :root { --sky: 640px; } }
@@ -380,8 +382,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .seal-broken { display: none; }
 .stage.is-broken .seal-broken { display: inline; }
 
-/* The console arrives as a sheet over the last frame of the seal, so the broken record hands straight to the gate. */
-.chapter--gate { position: relative; z-index: 4; }
+/* The console arrives as a sheet over the last frame of the seal, so the broken record hands straight to the gate. It
+   also sits over the drifting daylight (z-index 5), so the record's dark fills never take the band. */
+.chapter--gate { position: relative; z-index: 6; }
 .stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -55svh; box-shadow: 0 -30px 60px rgb(0 0 0 / .45); }
 @media (min-width: 62.01rem) { .chapter--gate .chapter-text { grid-column: 1 / span 4; } }
 .chapter--gate .chapter-text h2 { font-size: clamp(2.25rem, 3.6vw, 3.25rem); }

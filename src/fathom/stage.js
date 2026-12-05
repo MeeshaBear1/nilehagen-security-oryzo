@@ -8,7 +8,7 @@
 //
 // Added, all read from the manifest so a build changes data, not this file:
 //   camera / tracks  may be { wide: [...], narrow: [...] }; narrow applies below `narrowBelow` (width / height).
-//   tracks           { <object name>: keys } with keys [{ at, pos, rot (degrees, XYZ), ease? }]: objects move on the
+//   tracks           { <object name>: keys } with keys [{ at, pos, rot (degrees, XYZ), scale?, ease? }]: objects move on the
 //                    same pure timeline as the camera. ease 'smooth' on every key runs one monotone cubic through them all.
 //   mood             { <name>: [[at, value, ease?], ...] }: scalars on the timeline (light, opacity, a swap).
 //                    'key', 'rim' and 'env' drive the lights and the environment; the rest go to the hooks.
@@ -74,8 +74,11 @@ export function cameraAt(keys, p) {
 export function trackAt(keys, p) {
   const [a, b, t, k, s] = segment(keys, p);
   const rot = (x) => x.rot ?? [0, 0, 0];
-  if (b.ease === 'smooth' && k) return { pos: pchip(keys, k, s, (x) => x.pos), rot: pchip(keys, k, s, rot) };
-  return { pos: lerp3(a.pos, b.pos, t), rot: lerp3(rot(a), rot(b), t) };
+  // A track that scales anywhere is scale 1 wherever a key leaves it out, so a frame never depends on the way it was
+  // reached; a track with no scale key leaves the object's own scale alone.
+  const scale = keys.some((x) => x.scale != null) ? (x) => x.scale ?? 1 : null;
+  if (b.ease === 'smooth' && k) return { pos: pchip(keys, k, s, (x) => x.pos), rot: pchip(keys, k, s, rot), scale: scale && lerp(scale(a), scale(b), s) };
+  return { pos: lerp3(a.pos, b.pos, t), rot: lerp3(rot(a), rot(b), t), scale: scale && lerp(scale(a), scale(b), t) };
 }
 export function moodAt(mood, p) {
   const out = {};
@@ -140,6 +143,7 @@ export async function mountStage(root, opts = {}) {
       const tr = trackAt(pick(keys, narrow), p);
       o.position.set(...tr.pos);
       o.rotation.set(...tr.rot.map((d) => d * Math.PI / 180));
+      if (tr.scale) o.scale.setScalar(tr.scale);
     }
     if (mood.key != null) key.intensity = mood.key;
     if (rim && mood.rim != null) rim.intensity = mood.rim;
