@@ -407,7 +407,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-record { min-width: 0; table-layout: auto; font-size: .875rem; }
   .gate-record thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .gate-record tbody { display: grid; gap: var(--s1); padding-bottom: var(--s3); }
-  .gate-record tr { display: grid; grid-template-columns: 1.25rem minmax(0, 1.15fr) minmax(0, .85fr) auto; grid-template-areas: "n t a a" "n g x r" "n h s r"; column-gap: var(--s2); row-gap: 2px; align-items: center; padding: var(--s2) var(--s3); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--ground); }
+  .gate-record tr { display: grid; grid-template-columns: 1.25rem minmax(0, 1.1fr) minmax(0, .9fr) auto; grid-template-areas: "n t a a" "n g x r" "n h s r"; column-gap: var(--s2); row-gap: 2px; align-items: center; padding: var(--s2) var(--s3); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--ground); }
   .gate-record td, .gate-record td:first-child { display: block; min-width: 0; padding: 0; border: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gate-record td::before { content: none; }
   .gate-record td:nth-child(1) { grid-area: n; align-self: start; font-weight: 700; }
@@ -419,6 +419,8 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-record td:nth-child(7) { grid-area: s; }
   .gate-record td.mono::before { content: attr(data-label) " "; font: 700 .625rem/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
   .gate-record td.mono[data-hex]::after { content: attr(data-hex); }
+  .gate-record td.mono { font-size: .6875rem; }
+  .gate-record td.mono:nth-child(7)::before { content: "Sig "; }
   .gate-record td:last-child { grid-area: r; overflow: visible; }
   .gate-rewrite { min-height: 2.75rem; padding: 0 var(--s3); }
   .gate-foot { display: contents; }
