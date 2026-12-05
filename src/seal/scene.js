@@ -3,7 +3,8 @@
 // shadow from the key light's shadow map, keeps each seal's label with it, turns the steel's highlight round the axis the
 // way a lathe leaves it, lets the photograph's own window shadow fall across the seal, puts the desk light out as the
 // seal lifts, and tempers entry 3 when the timeline says so. The engraving is geometry cut into the face in Blender
-// (scripts/seal/seal.py), so it needs nothing here. Everything here reads p through the manifest's mood, so it reverses.
+// (scripts/seal/seal.py); here it takes a laser's dark oxide, and the steel round it the light its tool marks scatter.
+// Everything here reads p through the manifest's mood, so it reverses.
 const T = 0.3; // seal thickness, as in scripts/seal/seal.py
 const R = 1; // body radius, as in scripts/seal/seal.py
 const DROP = 2.6; // how far the mat falls away below the seal as it lifts, in units
@@ -49,27 +50,27 @@ const beats = document.querySelector('[data-stage="seal"]');
 const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), c: -6.292 / Math.hypot(1, 1.045), pen: 0.035 };
 
 // How strongly the turned steel stretches its highlight round the axis (three.js anisotropy, 0 to 1). The face and the
-// body were faced and turned on a lathe, so their tool marks run round the axis; the knurl and the engraving's floor
-// were cut across it, so they keep a round highlight.
-const TURN = { 'face steel': 0.55, 'turned steel': 0.7, 'cut steel': 0.55 };
-// Inside this radius of the axis (from the first to the second number, in seal units) the grain fades to none.
-const TURN_CORE = [0.06, 0.3];
+// body were faced and turned on a lathe, so their tool marks run round the axis; the knurl was cut across it, and the
+// engraving was burned into the face by a laser, so neither carries the lathe's grain and both keep a round highlight.
+const TURN = { 'face steel': 0.55, 'turned steel': 0.7 };
+// Inside this radius of the axis (from the first to the second number, in seal units) the grain fades to none. The
+// numeral reaches about 0.21 from the axis, so the face round it is lapped flat and the grain's pole, where a turned
+// highlight pinches to a point, never falls inside the numeral (review 9, finding 2).
+const TURN_CORE = [0.22, 0.45];
 
-// The floor of each cut is a matte cut lit by its own light, not by the polish's reflection: the key light by its angle
-// to the face (and the window's shadow), the room and the hemisphere light as a diffuse surface sees them, and a small
-// fill of its own (FLOOR.fill, out with mood.lit), all darkened by the baked occlusion of the cut. So a letter reads pale
-// wherever the polish around it is darker, at every angle. Where the polish comes within FLOOR.gap of that tone or
-// outshines it, a thin stroke goes dark under it instead, at a third of the polish (FLOOR.under), so no small letter
-// sinks into the turned highlight. The polish there is the floor shaded as the face itself (FILL: the face's colour,
-// roughness and turn). The numeral at the centre never takes the dark (inside FLOOR.numeral of the axis, the small
-// letters all lie beyond 0.3): its broad pale floor holds against the polish everywhere, and a switch on it split it
-// into a pale half and a dark half, or notched its edges where the highlight crossed. Each earlier floor vanished
-// somewhere: a fixed grey in the turned highlight (review 4), a black floor in the dark lobe (review 5), a frost keyed to
-// the face (review 6), and the own-lit floor alone in the highlight's shoulder on the first screen (round 16's first
-// try, the E of REFUSED). The walls stay bare steel (WALL). The geometry and its baked occlusion are unchanged.
-const FLOOR = { color: 0.4, fill: 0.1, gap: 1.6, under: 3, numeral: 0.26 };
-const FILL = { 'cut steel': { color: 0.56, roughness: 0.27 } };
-const WALL = { color: 0.5, roughness: 0.36 };
+// The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
+// dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
+// would mirror the room). The turned steel round it scatters part of the light that falls on it through its tool marks,
+// SCATTER of its colour, as a matte surface would take the key by its angle and the window's shadow, the room and the
+// hemisphere. So the face's darkest lobe never falls to black, and the oxide always sits well below it: every letter
+// reads dark on the face at every angle, with no switch between a pale and a dark stroke and nothing borrowed from the
+// face's grain. Each earlier cut vanished somewhere because it was one tone, or two, set against a face that ran from
+// black to white: a fixed grey in the turned highlight (review 4), a black floor in the dark lobe (review 5), a frost
+// keyed to the face (review 6), and a pale floor that switched to dark where the face outshone it, which faded at the
+// switch (review 9: REF of REFUSED, the c of secrets). build/review/letters.mjs holds every letter 12 L* or more from
+// its steel at the poses a visitor stops on; round 19's cut failed it at 17 of 19, with gaps down to 0.
+const SCATTER = 0.22;
+const FILL = { 'cut steel': { color: 0.02, roughness: 0.6, specular: 0.06 } };
 
 // The glTF loader makes standard materials; anisotropy needs the physical one. Same maps, same numbers.
 const KEEP = ['name', 'color', 'roughness', 'metalness', 'map', 'roughnessMap', 'metalnessMap', 'aoMap', 'aoMapIntensity',
@@ -77,9 +78,9 @@ const KEEP = ['name', 'color', 'roughness', 'metalness', 'map', 'roughnessMap', 
 function physical(THREE, m) {
   const p = new THREE.MeshPhysicalMaterial();
   for (const k of KEEP) if (m[k] !== undefined) p[k] = m[k]?.isColor || m[k]?.isVector2 ? m[k].clone() : m[k];
-  p.anisotropy = TURN[m.name];
+  p.anisotropy = TURN[m.name] ?? 0;
   const f = FILL[m.name];
-  if (f) { p.color.setScalar(f.color); p.roughness = f.roughness; }
+  if (f) { p.color.setScalar(f.color); p.roughness = f.roughness; p.metalness = 0; p.specularIntensity = f.specular; }
   return p;
 }
 
@@ -102,7 +103,7 @@ uniform vec3 shadeSun;
 uniform float shadeY;
 uniform float matBounce;
 uniform vec3 matTint;
-uniform float floorFill;
+uniform float cutMask;
 varying vec3 vShadeWorld;
 varying vec3 vTurnAxis;
 varying vec3 vTurnCentre;
@@ -114,12 +115,7 @@ float plateShade() {
 void main() {`)
       // The grain runs round the axis: the tangent is the axis crossed with the way out from it, laid into the surface.
       // On the axis itself there is no way round, and three's own frame is kept.
-      .replace('#include <lights_physical_fragment>', `${fill ? `{
-    float wall = smoothstep(0.4, 0.8, 1.0 - abs(dot(normal, vTurnAxis)));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${WALL.color.toFixed(3)}), wall);
-    roughnessFactor = mix(roughnessFactor, ${WALL.roughness.toFixed(3)}, wall);
-  }` : ''}
-#include <lights_physical_fragment>
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
   {
     vec3 outward = -vViewPosition - vTurnCentre;
@@ -132,7 +128,7 @@ void main() {`)
       material.anisotropyB = cross(normal, material.anisotropyT);
     }
     // Near the centre the lathe's circles grow smaller than the highlight itself, so the grain stops stretching it: the
-    // turn fades out inside TURN_CORE of the axis, and its pole no longer pinches a bowtie into the numeral (review 7).
+    // turn fades out inside TURN_CORE of the axis, and its pole no longer pinches a bowtie into the numeral (reviews 7, 9).
     material.anisotropy *= smoothstep(${TURN_CORE[0].toFixed(3)}, ${TURN_CORE[1].toFixed(3)}, length(outward));
     material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
   }
@@ -150,8 +146,9 @@ void main() {`)
     vec3 rw = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
     reflectedLight.indirectSpecular *= mix(vec3(1.0), matTint, matBounce * smoothstep(0.1, -0.5, rw.y));
   }`)
-      .replace('#include <opaque_fragment>', `${fill ? `{
-    float floorW = 1.0 - smoothstep(0.4, 0.8, 1.0 - abs(dot(normal, vTurnAxis)));
+      .replace('#include <opaque_fragment>', `${fill ? '' : `{
+    // The light a matte surface here would take: the key by its angle and the window's shadow, the room and the
+    // hemisphere, under the baked occlusion. The turned steel scatters SCATTER of it.
     float occ = 1.0;
 #ifdef USE_AOMAP
     occ = ambientOcclusion;
@@ -160,16 +157,14 @@ void main() {`)
 #if NUM_DIR_LIGHTS > 0
     keyE = directionalLights[0].color * max(dot(geometryNormal, directionalLights[0].direction), 0.0) * (1.0 - 0.94 * plateShade());
 #endif
-    vec3 cut = vec3(${FLOOR.color.toFixed(3)}) * (RECIPROCAL_PI * ((irradiance + iblIrradiance) * occ + keyE * mix(1.0, occ, 0.5)) + floorFill * occ);
-    float over = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)) * ${FLOOR.gap.toFixed(3)} / max(dot(cut, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
-    vec3 rad = -vViewPosition - vTurnCentre;
-    rad -= vTurnAxis * dot(rad, vTurnAxis);
-    cut = mix(cut, outgoingLight / ${FLOOR.under.toFixed(3)}, smoothstep(0.95, 1.05, over) * smoothstep(${FLOOR.numeral.toFixed(3)}, ${(FLOOR.numeral + 0.03).toFixed(3)}, length(rad)));
-    outgoingLight = mix(outgoingLight, cut, floorW);
-  }` : ''}
+    outgoingLight += ${SCATTER.toFixed(3)} * diffuseColor.rgb * RECIPROCAL_PI * ((irradiance + iblIrradiance) * occ + keyE * mix(1.0, occ, 0.5));
+  }`}
+  // The letter check (build/review/letters.mjs) paints the cut red and the steel blue to find them on screen; blue, so
+  // the green mat is never read as steel.
+  if (cutMask > 0.5) outgoingLight = ${fill ? 'vec3(1.0, 0.0, 0.0)' : 'vec3(0.0, 0.0, 1.0)'};
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (fill ? 'seal-steel-shade-floor-3' : 'seal-steel-shade');
+  m.customProgramCacheKey = () => (fill ? 'seal-steel-oxide-5' : 'seal-steel-scatter-3');
   m.needsUpdate = true;
 }
 
@@ -179,7 +174,7 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
     U = {
       shadeK: { value: 1 }, shadeLine: { value: new THREE.Vector4(SHADE.nx, SHADE.nz, SHADE.c, SHADE.pen) },
       shadeSun: { value: new THREE.Vector3(0, 1, 0) }, shadeY: { value: 0 },
-      matBounce: { value: 1 }, floorFill: { value: FLOOR.fill }, matTint: { value: new THREE.Vector3(...BOUNCE) },
+      matBounce: { value: 1 }, cutMask: { value: 0 }, matTint: { value: new THREE.Vector3(...BOUNCE) },
     };
     const k = manifest.key, d = new THREE.Vector3(...k.pos).sub(new THREE.Vector3(...k.target)).normalize();
     U.shadeSun.value.copy(d);
@@ -385,7 +380,7 @@ export function frame({ THREE, scene, camera, renderer, mood, key, t: now = 0 })
   // The room photo fades to the ground colour at its edges, so the background dims with it and no plane edge shows.
   if (ground) scene.background.copy(ground).multiplyScalar(mood.room);
   U.shadeK.value = mood.gobo ?? 0;
-  U.floorFill.value = FLOOR.fill * (mood.lit ?? 1);
+  U.cutMask.value = window.__fathom?.cutMask ? 1 : 0;
   U.shadeY.value = y;
   const s1 = pivots[0];
   if (s1) {
