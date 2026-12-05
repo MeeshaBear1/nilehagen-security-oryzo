@@ -58,7 +58,10 @@ function chrome() {
   // Past the first screen a shade sits behind the top bar, so nothing reads through its words (css: .is-scrolled).
   document.documentElement.classList.toggle('is-scrolled', closed);
   // Once the console sheet reaches the top, the shade becomes a solid band (css: .is-banded).
-  document.documentElement.classList.toggle('is-banded', (gateSheet?.getBoundingClientRect().top ?? Infinity) < 76);
+  const sheet = gateSheet?.getBoundingClientRect();
+  document.documentElement.classList.toggle('is-banded', (sheet?.top ?? Infinity) < 76);
+  // The sheet's own daylight is drawn only while the sheet is on screen (css: .is-sheet .sky).
+  document.documentElement.classList.toggle('is-sheet', !!sheet && sheet.top < innerHeight && sheet.bottom > 0);
 }
 addEventListener('scroll', chrome, { passive: true });
 addEventListener('resize', chrome);
