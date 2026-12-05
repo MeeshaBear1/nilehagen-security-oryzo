@@ -36,6 +36,15 @@ const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), 
 // were cut across it, so they keep a round highlight.
 const TURN = { 'face steel': 0.55, 'turned steel': 0.7 };
 
+// The cut is blackened, the way serial numbers are laser-marked on steel: annealing leaves the floor of each letter a
+// dark oxide. Blender's cut steel was a matte grey near the polished face's mean brightness, so wherever the
+// turned highlight matched it a letter vanished (review 4: the R of ENTRY, the D of REFUSED). Dark at every angle, the
+// letters read against the bright lobe; the geometry and its baked occlusion are unchanged.
+// The oxide lies on the floor of each cut, and the walls stay bare steel (WALL): they catch the room at their own
+// angle, so where the face reflects the dark side of the room the letters keep a fine bright edge.
+const FILL = { 'cut steel': { color: 0.035, roughness: 0.42 } };
+const WALL = { color: 0.5, roughness: 0.36 };
+
 // The glTF loader makes standard materials; anisotropy needs the physical one. Same maps, same numbers.
 const KEEP = ['name', 'color', 'roughness', 'metalness', 'map', 'roughnessMap', 'metalnessMap', 'aoMap', 'aoMapIntensity',
   'normalMap', 'normalScale', 'emissive', 'emissiveMap', 'emissiveIntensity', 'envMapIntensity', 'side', 'flatShading', 'userData'];
@@ -43,6 +52,8 @@ function physical(THREE, m) {
   const p = new THREE.MeshPhysicalMaterial();
   for (const k of KEEP) if (m[k] !== undefined) p[k] = m[k]?.isColor || m[k]?.isVector2 ? m[k].clone() : m[k];
   p.anisotropy = TURN[m.name];
+  const f = FILL[m.name];
+  if (f) { p.color.setScalar(f.color); p.roughness = f.roughness; }
   return p;
 }
 
@@ -51,6 +62,7 @@ function physical(THREE, m) {
 // The axis is the mesh's own +Y (Blender's Z), and every seal mesh sits on it untransformed, so the direction is worked
 // out per pixel from the view-space axis and centre rather than read from a map: no seam, no texture, exact at any size.
 function patch(THREE, m) {
+  const fill = !!FILL[m.name];
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vShadeWorld;\nvarying vec3 vTurnAxis;\nvarying vec3 vTurnCentre;\nvoid main() {')
@@ -75,7 +87,12 @@ float plateShade() {
 void main() {`)
       // The grain runs round the axis: the tangent is the axis crossed with the way out from it, laid into the surface.
       // On the axis itself there is no way round, and three's own frame is kept.
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      .replace('#include <lights_physical_fragment>', `${fill ? `{
+    float wall = smoothstep(0.4, 0.8, 1.0 - abs(dot(normal, vTurnAxis)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${WALL.color.toFixed(3)}), wall);
+    roughnessFactor = mix(roughnessFactor, ${WALL.roughness.toFixed(3)}, wall);
+  }` : ''}
+#include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
   {
     vec3 outward = -vViewPosition - vTurnCentre;
@@ -97,13 +114,13 @@ void main() {`)
     float s = plateShade();
     reflectedLight.directDiffuse *= 1.0 - 0.94 * s;
     reflectedLight.directSpecular *= 1.0 - 0.94 * s;
-    reflectedLight.indirectSpecular *= 1.0 - 0.62 * s;
+    reflectedLight.indirectSpecular *= 1.0 - 0.85 * s;
     reflectedLight.indirectDiffuse *= 1.0 - 0.5 * s;
     vec3 rw = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
     reflectedLight.indirectSpecular *= mix(vec3(1.0), matTint, matBounce * smoothstep(0.1, -0.5, rw.y));
   }`);
   };
-  m.customProgramCacheKey = () => 'seal-steel-shade';
+  m.customProgramCacheKey = () => (fill ? 'seal-steel-shade-fill' : 'seal-steel-shade');
   m.needsUpdate = true;
 }
 
@@ -137,11 +154,11 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
     g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.material.shadowSide = THREE.DoubleSide; } });
     pivots[+g.name.slice(5) - 1] = pivot;
     if (g.name === 'seal-3') {
-      // Entry 3 gets its own materials, so tempering it leaves the others steel.
+      // Entry 3 gets its own materials, so tempering it leaves the others steel. The blackened letters stay black.
       g.traverse((m) => {
         if (!m.isMesh) return;
         m.material = m.material.clone();
-        steel3.push([m.material, m.material.color.clone()]);
+        if (!FILL[m.material.name]) steel3.push([m.material, m.material.color.clone()]);
       });
       three3 = { face: g.getObjectByName('seal-3-face'), rewritten: g.getObjectByName('seal-3-face-rewritten') };
       three3.rewritten.visible = false;
