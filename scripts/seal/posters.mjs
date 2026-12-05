@@ -17,6 +17,8 @@ async function shoot(browser, w, h, dpr, p) {
   await page.goto(base);
   await page.addStyleTag({ content: hide });
   await page.waitForFunction(() => window.__fathom?.stage?.seal?.state === 'live', null, { timeout: 60000 });
+  // The poster is the scene in full sun: the window light's clock stands at 0 (src/seal/scene.js, CLOUD).
+  await page.evaluate(() => { window.__fathom.hold = 0; });
   await page.evaluate((p) => {
     const r = document.querySelector('[data-stage="seal"]');
     window.__lenis?.stop?.();

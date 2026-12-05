@@ -18,6 +18,24 @@ const BOUNCE = [0.76, 1.09, 0.8];
 // The window's angular size as seen from the mat, as the tangent of its half-angle: a penumbra this many units wide
 // for every unit between the seal and the mat. 0.09 gives the photograph's window edge its own softness.
 const LIGHT = 0.09;
+// The window's light on its own clock. Broken cloud drifts across the sun outside the window, so soft bands of shade
+// travel across the mat and the desk beyond, and the key light on the steel dims and returns as each band passes the
+// seal. CLOUD.depth is how much of the sun the thickest cloud takes, CLOUD.span the distance in scene units from one
+// band to the next (the mat is 8.8 wide), CLOUD.period the seconds a band takes to pass a point, CLOUD.dir the way the
+// wind carries it, CLOUD.room how much of that shade reaches the desk beyond. What the polish reflects of the room
+// swings a few degrees with the light (CLOUD.drift degrees over CLOUD.driftPeriod seconds). At t = 0 the resting seal
+// sits in full sun and the swing is at its middle, the scene every earlier round showed; a capture that compares two
+// passes stands the clock there (window.__fathom.hold = 0).
+const CLOUD = { depth: 0.5, span: 6, period: 12, dir: [0.93, 0.37], room: 0.9, drift: 14, driftPeriod: 19 };
+const REST = [4.4, 0.3]; // seal 1 on the mat (media/seal/stage.json)
+const K = CLOUD.dir.map((d) => d * 2 * Math.PI / CLOUD.span);
+const cloudAt = (x, z, t) => CLOUD.depth * (0.5 - 0.5 * Math.cos(K[0] * (x - REST[0]) + K[1] * (z - REST[1]) - 2 * Math.PI * t / CLOUD.period));
+const C = {}; // the cloud's uniforms, shared by the mat and the desk beyond
+const CLOUD_GLSL = `uniform vec4 cloudW;
+uniform float cloudRoom;
+float cloudAt(vec2 p) { return cloudW.w * (0.5 - 0.5 * cos(dot(p, cloudW.xy) - cloudW.z)); }
+`;
+let envBase = null;
 let mat, room, three3 = null, steel3 = [], dim4 = [], heat, glow, ground, U = null, M = null;
 const patched = new WeakSet(); // a clone copies userData but not the shader patch, so this tracks the material itself
 const pivots = [];
@@ -35,6 +53,8 @@ const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), 
 // body were faced and turned on a lathe, so their tool marks run round the axis; the knurl and the engraving's floor
 // were cut across it, so they keep a round highlight.
 const TURN = { 'face steel': 0.55, 'turned steel': 0.7, 'cut steel': 0.55 };
+// Inside this radius of the axis (from the first to the second number, in seal units) the grain fades to none.
+const TURN_CORE = [0.06, 0.3];
 
 // The floor of each cut is a matte cut lit by its own light, not by the polish's reflection: the key light by its angle
 // to the face (and the window's shadow), the room and the hemisphere light as a diffuse surface sees them, and a small
@@ -112,6 +132,10 @@ void main() {`)
       material.anisotropyT = around / n;
       material.anisotropyB = cross(normal, material.anisotropyT);
     }
+    // Near the centre the lathe's circles grow smaller than the highlight itself, so the grain stops stretching it: the
+    // turn fades out inside TURN_CORE of the axis, and its pole no longer pinches a bowtie into the numeral (review 7).
+    material.anisotropy *= smoothstep(${TURN_CORE[0].toFixed(3)}, ${TURN_CORE[1].toFixed(3)}, length(outward));
+    material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
   }
 #endif`)
       // In the window's shadow only the room's own light reaches the steel: the sun is gone, and what the polish
@@ -213,10 +237,16 @@ export async function setup({ THREE, scene, renderer, manifest, base }) {
   const geo = new THREE.PlaneGeometry(...ph.size).rotateX(-Math.PI / 2);
   // The room: the desk beyond the mat, far out of focus. Its gradient is dithered with blue noise after the colour
   // conversion, so the dark falls off smoothly on an 8-bit screen instead of in steps.
+  Object.assign(C, { cloudW: { value: new THREE.Vector4(K[0], K[1], 0, CLOUD.depth) }, cloudRoom: { value: CLOUD.room } });
   const roomMat = new THREE.MeshBasicMaterial({ map: b, toneMapped: false });
   roomMat.onBeforeCompile = (sh) => {
     sh.uniforms.blueNoise = { value: noise };
-    sh.fragmentShader = 'uniform sampler2D blueNoise;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+    Object.assign(sh.uniforms, C);
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec2 vRoomXZ;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRoomXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = 'uniform sampler2D blueNoise;\nvarying vec2 vRoomXZ;\n' + CLOUD_GLSL + sh.fragmentShader
+      .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - cloudRoom * cloudAt(vRoomXZ);\n#include <opaque_fragment>')
+      .replace('#include <dithering_fragment>',
       'gl_FragColor.rgb += (texture2D(blueNoise, gl_FragCoord.xy / 64.0).r - 0.5) * (2.0 / 255.0);');
   };
   room = new THREE.Mesh(geo, roomMat);
@@ -256,12 +286,13 @@ export async function setup({ THREE, scene, renderer, manifest, base }) {
   };
   const matMat = new THREE.MeshLambertMaterial({ map: a, alphaMap: edgeMap, toneMapped: false, transparent: true, depthWrite: false });
   matMat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, M);
+    Object.assign(sh.uniforms, M, C);
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vMatWorld;\nvoid main() {')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMatWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float matBlur;
 uniform float matLight;
 uniform float matSearch;
+${CLOUD_GLSL}
 uniform vec3 matShadowGeo;
 uniform vec4 matAO;
 uniform vec3 matShare;
@@ -310,7 +341,7 @@ void main() {
       // The photograph is held apart; the lights below see a white surface.
       .replace('#include <map_fragment>', '#ifdef USE_MAP\n  matTex = matSample(vMapUv);\n#endif')
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
-  float sun = matSun();
+  float sun = matSun() * (1.0 - cloudAt(vMatWorld.xz));
   // In the photograph's window shadow there is no sun to take away.
   float open = 1.0 - smoothstep(-matShade.w, matShade.w, dot(matShade.xy, vMatWorld.xz) + matShade.z);
   // Contact occlusion round the seal's rim while it rests on the mat.
@@ -333,11 +364,18 @@ void main() {
   glow = token('--accent', '#f9ad26');
   heat = glow.clone().lerp(token('--fail', '#ff9c8a'), 0.3).multiplyScalar(0.82);
   ground = scene.background?.clone();
+  envBase = scene.environmentRotation.clone();
 }
 
 const up = [0, 0, 0];
-export function frame({ THREE, scene, camera, renderer, mood, key }) {
+export function frame({ THREE, scene, camera, renderer, mood, key, t: now = 0 }) {
   if (!mat) return;
+  // The band's phase, offset so that at t = 0 its clear middle sits on the resting seal; the key takes the cloud where
+  // seal 1 is now.
+  C.cloudW.value.z = 2 * Math.PI * now / CLOUD.period + K[0] * REST[0] + K[1] * REST[1];
+  const s1p = pivots[0]?.position;
+  key.intensity *= 1 - cloudAt(s1p?.x ?? REST[0], s1p?.z ?? REST[1], now);
+  scene.environmentRotation.y = envBase.y + CLOUD.drift * Math.PI / 180 * Math.sin(2 * Math.PI * now / CLOUD.driftPeriod);
   const L = mood.mat ?? 0, drop = mood.drop ?? 0, y = -0.002 - DROP * drop;
   mat.visible = L > 0.001;
   mat.position.y = y;

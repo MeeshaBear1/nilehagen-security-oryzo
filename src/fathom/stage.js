@@ -17,6 +17,10 @@
 //   slots[].after    the slot loads once progress first passes this value, so the first view stays light.
 //   up, tone, exposure, shadows, shadowType ('pcf' honours shadow.radius; the default soft map ignores it).
 //   ambient          { sky, ground, intensity }: a hemisphere light; mood 'ambient' scales it on the timeline.
+//   idle             true: once the scene is live the stage draws every frame while it is near, not only on scroll, so
+//                    frame(ctx) can move a light on its own clock (ctx.t, in seconds). window.__fathom.hold, set to a
+//                    number, stands that clock still at that many seconds, for a capture that compares two passes.
+//                    Reduced motion and no WebGL never reach it: they keep the poster.
 // Hooks (opts): setup(ctx) after the first slots load; loaded(ctx, slot, object) for each slot; frame(ctx) before each
 // render; dom(p, mood, narrow) on every scroll, before and after the scene is live, for type and labels.
 
@@ -103,7 +107,8 @@ export async function mountStage(root, opts = {}) {
   }
 
   const canvas = root.querySelector('canvas');
-  let THREE, renderer, scene, camera, key, rim, hemi, raf = 0, near = false, dead = false, started = null, loader;
+  let THREE, renderer, scene, camera, key, rim, hemi, raf = 0, idle = 0, near = false, dead = false, started = null, loader;
+  const clock = () => (typeof window.__fathom.hold === 'number' ? window.__fathom.hold : performance.now() / 1000);
   const pending = [];
   const narrowNow = () => innerWidth / Math.max(1, innerHeight) < (manifest.narrowBelow ?? 0.75);
   const progress = () => { const r = root.getBoundingClientRect(), travel = r.height - innerHeight; return clamp(travel > 0 ? -r.top / travel : 0); };
@@ -140,7 +145,7 @@ export async function mountStage(root, opts = {}) {
     if (rim && mood.rim != null) rim.intensity = mood.rim;
     if (mood.env != null) scene.environmentIntensity = mood.env;
     if (hemi && mood.ambient != null) hemi.intensity = mood.ambient;
-    opts.frame?.({ THREE, scene, camera, renderer, p, mood, narrow, root, key, rim });
+    opts.frame?.({ THREE, scene, camera, renderer, p, mood, narrow, root, key, rim, t: clock() });
     renderer.render(scene, camera);
     const m = renderer.info.memory;
     Object.assign(s, { progress: p, camera: c, drawn: s.drawn + 1, geometries: m.geometries, textures: m.textures });
@@ -220,13 +225,22 @@ export async function mountStage(root, opts = {}) {
     s.state = 'live';
     root.classList.add('is-live');
     size();
+    tick();
   };
 
-  const onScroll = () => { if (near && !raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
+  // The idle loop: one draw a frame while the stage is near; the browser stops it in a hidden tab.
+  const tick = () => {
+    idle = 0;
+    if (!manifest.idle || !renderer || !near || dead) return;
+    draw();
+    idle = requestAnimationFrame(tick);
+  };
+
+  const onScroll = () => { if (near && !raf && !idle) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
   const io = new IntersectionObserver((es) => {
     near = es.some((e) => e.isIntersecting);
     if (near && !started) started = start().catch((e) => { s.state = 'error'; s.error = String(e); root.classList.add('is-still'); });
-    if (near) onScroll();
+    if (near) { onScroll(); if (!idle) tick(); }
   }, { rootMargin: '100% 0px' });
   io.observe(root);
   const ro = new ResizeObserver(size);
@@ -243,6 +257,7 @@ export async function mountStage(root, opts = {}) {
       removeEventListener('scroll', onScroll);
       removeEventListener('resize', onScroll);
       if (raf) cancelAnimationFrame(raf);
+      if (idle) cancelAnimationFrame(idle);
       scene?.traverse((o) => {
         o.geometry?.dispose();
         for (const m of [o.material].flat().filter(Boolean)) {
