@@ -1,12 +1,26 @@
 // scene.js: what the seal stage adds to the fathom engine. The engine moves the camera, the seals and the lights
-// from media/seal/stage.json; this file lays the photographed mat under them, keeps each seal's shadow and label with
-// it, cuts the engraving into the face with parallax, lets the photograph's own shadow fall across the seal, drops the
-// mat away out of focus as the seal lifts, and tempers entry 3 when the timeline says so. Everything here reads p
-// through the manifest's mood, so it reverses.
+// from media/seal/stage.json; this file lays the photographed mat under them as a lit plane that takes the seal's real
+// shadow from the key light's shadow map, keeps each seal's label with it, cuts the engraving into the face from a
+// signed distance field with parallax, lets the photograph's own window shadow fall across the seal, puts the desk light
+// out as the seal lifts, and tempers entry 3 when the timeline says so. Everything here reads p through the manifest's
+// mood, so it reverses.
 const T = 0.3; // seal thickness, as in scripts/seal/build-seal.mjs
 const RF = 0.96; // face radius, as in scripts/seal/build-seal.mjs
+const R = 1; // body radius, as in scripts/seal/build-seal.mjs
+const WALL = 2; // half width of the cutter's wall in tile pixels, as in scripts/seal/build-seal.mjs
+const SR = 4; // the signed distance the colour map's alpha carries either side of the edge, as in scripts/seal/build-seal.mjs
+const DEPTH = 0.008; // the cut's depth in units (0.3 mm)
 const DROP = 2.6; // how far the mat falls away below the seal as it lifts, in units
-let mat, room, catcher, contact, three3 = null, steel3 = [], dim4 = [], heat, glow, ground, U = null;
+// The photograph's shade as a share of its sunlit value, per channel: medians of five shaded and three sunlit patches
+// of the mat in img/plate-3600.webp (linear). The shade is lit by the sky alone, so it is bluer than the sun.
+const SHARE = [0.03, 0.033, 0.06];
+// The mat's average colour in linear light, normalised to a luminance of one (img/plate-3600.webp, the mat's middle
+// 2400 by 1800 pixels). What the steel reflects downward takes this tint while the desk light is on.
+const BOUNCE = [0.76, 1.09, 0.8];
+// The window's angular size as seen from the mat, as the tangent of its half-angle: a penumbra this many units wide
+// for every unit between the seal and the mat. 0.09 gives the photograph's window edge its own softness.
+const LIGHT = 0.09;
+let mat, room, three3 = null, steel3 = [], dim4 = [], heat, glow, ground, U = null, M = null;
 const patched = new WeakSet(); // a clone copies userData but not the shader patch, so this tracks the material itself
 const pivots = [];
 const labels = [...document.querySelectorAll('[data-seal-label]')];
@@ -19,20 +33,28 @@ const beats = document.querySelector('[data-stage="seal"]');
 // sits at the line's edge, falls into it as the photograph says it must. Normalised: n.(x, z) + c, positive in shade.
 const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), c: -6.292 / Math.hypot(1, 1.045), pen: 0.035 };
 
-// One shader patch for every seal material: the plate's shadow on its light, and, on a face, the engraving cut in with
-// parallax. The face's colour map alpha holds the cut as height (0.008 units deep, about 0.3 mm), and the view ray
-// marches down into it, so the letters show their walls at an angle and the face keeps its outline.
-function patch(m, uvSpan) {
+// Every texture read on a face goes through the base UV's own derivatives: the parallax march moves the UV by different
+// amounts in neighbouring pixels, and a mip level chosen from those jumps sparkled along the letters.
+const gradReads = (src) => src.replace(/texture2D\( (\w+), (v\w+Uv) \)/g, 'textureGrad( $1, $2, cutGx, cutGy )');
+
+// One shader patch for every seal material: the plate's shadow on its light, the mat's colour in what the steel
+// reflects downward while the desk light is on, and, on a face, the engraving. The colour map's alpha holds the cut's
+// signed distance; per screen pixel it shapes a wall WALL pixels either side of the edge (wider only where a pixel
+// covers more of the tile), darkens and roughens the floor, tilts the normal on the wall and drives the parallax march,
+// so the letters keep a clean edge at any magnification and show their walls at an angle.
+function patch(THREE, m, face) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
-    let vs = sh.vertexShader.replace('void main() {', `varying vec3 vShadeWorld;\n${uvSpan ? 'varying vec3 vPomView;\n' : ''}void main() {`)
+    let vs = sh.vertexShader.replace('void main() {', `varying vec3 vShadeWorld;\n${face ? 'varying vec3 vPomView;\n' : ''}void main() {`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvShadeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    if (uvSpan) vs = vs.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPomView = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - position;');
+    if (face) vs = vs.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPomView = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - position;');
     sh.vertexShader = vs;
     const shade = `uniform float shadeK;
 uniform vec4 shadeLine;
 uniform vec3 shadeSun;
 uniform float shadeY;
+uniform float matBounce;
+uniform vec3 matTint;
 varying vec3 vShadeWorld;
 // 0 in the sun, 1 in the window's shadow, for this point traced back to the mat along the sun's direction.
 float plateShade() {
@@ -40,28 +62,47 @@ float plateShade() {
   return shadeK * smoothstep(-shadeLine.w, shadeLine.w, dot(shadeLine.xy, g) + shadeLine.z);
 }
 `;
-    const pom = uvSpan ? `uniform float pomScale;
+    const cut = face ? `uniform float pomScale;
 varying vec3 vPomView;
-vec2 pomParallax(vec2 uv) {
+// The colour map's alpha back to a signed distance in tile pixels, positive inside the cut.
+float cutSd(float a) { return ((a * 255.0 - 1.0) / 254.0 - 0.5) * ${(2 * SR).toFixed(1)}; }
+float cutDepthAt(vec2 uv, vec2 gx, vec2 gy) { return smoothstep(-${WALL.toFixed(1)}, ${WALL.toFixed(1)}, cutSd(textureGrad(map, uv, gx, gy).a)); }
+vec2 pomParallax(vec2 uv, vec2 gx, vec2 gy) {
   vec3 v = normalize(vPomView);
-  vec2 gx = dFdx(uv), gy = dFdy(uv);
   float layers = mix(28.0, 10.0, clamp(v.y, 0.0, 1.0));
   float step = 1.0 / layers, d = 0.0;
   // The march fades out as the face turns past grazing, where its long steps sparkled along the rim hashes.
   float depth = pomScale * smoothstep(0.1, 0.4, v.y);
   vec2 duv = v.xz / max(v.y, 0.2) * depth * step, cur = uv;
-  float h = 1.0 - textureGrad(map, cur, gx, gy).a;
+  float h = cutDepthAt(cur, gx, gy);
   for (int i = 0; i < 32; i++) {
     if (d >= h || float(i) >= layers) break;
-    cur -= duv; d += step; h = 1.0 - textureGrad(map, cur, gx, gy).a;
+    cur -= duv; d += step; h = cutDepthAt(cur, gx, gy);
   }
   vec2 prev = cur + duv;
-  float after = h - d, before = (1.0 - textureGrad(map, prev, gx, gy).a) - d + step;
+  float after = h - d, before = cutDepthAt(prev, gx, gy) - d + step;
   return mix(cur, prev, clamp(after / (after - before + 1e-5), 0.0, 1.0));
 }
 ` : '';
-    const head = uvSpan ? `void main() {
-  vec2 pomUv = pomParallax(vMapUv);
+    const head = face ? `void main() {
+  vec2 cutGx = dFdx(vMapUv), cutGy = dFdy(vMapUv);
+  vec2 pomUv = pomParallax(vMapUv, cutGx, cutGy);
+  vec2 cutTs = vec2(textureSize(map, 0));
+  // How many tile pixels one screen pixel covers: the wall is never narrower than that, so it never aliases.
+  float cutFoot = max(length(cutGx * cutTs), length(cutGy * cutTs));
+  float cutW = max(${(2 * WALL).toFixed(1)}, cutFoot);
+  float cutD = cutSd(textureGrad(map, pomUv, cutGx, cutGy).a);
+  float cutT = clamp(cutD / cutW + 0.5, 0.0, 1.0);
+  float cutK = cutT * cutT * (3.0 - 2.0 * cutT);
+  float cutEdge = 4.0 * cutK * (1.0 - cutK);
+  vec2 cutStep = max(1.0, cutFoot) / cutTs;
+  vec2 cutG = vec2(
+    cutSd(textureGrad(map, pomUv + vec2(cutStep.x, 0.0), cutGx, cutGy).a) - cutSd(textureGrad(map, pomUv - vec2(cutStep.x, 0.0), cutGx, cutGy).a),
+    cutSd(textureGrad(map, pomUv + vec2(0.0, cutStep.y), cutGx, cutGy).a) - cutSd(textureGrad(map, pomUv - vec2(0.0, cutStep.y), cutGx, cutGy).a)
+  ) / (2.0 * max(1.0, cutFoot));
+  // The wall's slope: the cut's depth over the wall's width, as a tangent-space tilt toward the floor (the normal map's
+  // own convention, +Y up the image). pomScale is the depth in UV, so times the tile's size it is the depth in pixels.
+  vec2 cutN = pomScale * cutTs.x * (6.0 * cutT * (1.0 - cutT) / cutW) * vec2(cutG.x, -cutG.y);
 #define vMapUv pomUv
 #define vNormalMapUv pomUv
 #define vRoughnessMapUv pomUv
@@ -69,9 +110,10 @@ vec2 pomParallax(vec2 uv) {
 #define vAnisotropyMapUv pomUv
 #define vEmissiveMapUv pomUv
 ` : 'void main() {';
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', shade + pom + head)
+    let fs = sh.fragmentShader.replace('void main() {', shade + cut + head)
       // In the window's shadow only the room's own light reaches the steel: the sun is gone, and what the polish
-      // reflects is the dim side of the room.
+      // reflects is the dim side of the room. While the desk light is on, what the steel reflects below the horizon is
+      // the green mat; the tint goes with the light, so nothing green is left in the dark room.
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
   {
     float s = plateShade();
@@ -79,58 +121,73 @@ vec2 pomParallax(vec2 uv) {
     reflectedLight.directSpecular *= 1.0 - 0.94 * s;
     reflectedLight.indirectSpecular *= 1.0 - 0.62 * s;
     reflectedLight.indirectDiffuse *= 1.0 - 0.5 * s;
+    vec3 rw = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+    reflectedLight.indirectSpecular *= mix(vec3(1.0), matTint, matBounce * smoothstep(0.1, -0.5, rw.y));
   }`);
-    if (uvSpan) sh.uniforms.pomScale = { value: 0.008 / uvSpan };
+    if (face) {
+      const chunk = (name) => gradReads(THREE.ShaderChunk[name]);
+      fs = fs
+        .replace('#include <map_fragment>', `${chunk('map_fragment')}\n  diffuseColor.rgb *= 1.0 - 0.54 * cutK;`)
+        .replace('#include <roughnessmap_fragment>', `${chunk('roughnessmap_fragment')}\n  roughnessFactor = clamp(roughnessFactor + 0.22 * cutK + 0.3 * cutEdge, 0.04, 1.0);`)
+        .replace('#include <metalnessmap_fragment>', chunk('metalnessmap_fragment'))
+        .replace('#include <normal_fragment_maps>', chunk('normal_fragment_maps').replace('mapN.xy *= normalScale;',
+          'mapN = normalize(vec3(mapN.xy / max(mapN.z, 0.25) + cutN, 1.0));\n\tmapN.xy *= normalScale;'))
+        .replace('#include <lights_physical_fragment>', chunk('lights_physical_fragment'))
+        // The tangent frame comes from the surface's own UV, not the marched one, which steps between pixels.
+        .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/vNormalMapUv/g, 'cutBaseUv'))
+        .replace('vec2 cutGx = dFdx(vMapUv)', 'vec2 cutBaseUv = vMapUv;\n  vec2 cutGx = dFdx(vMapUv)');
+    }
+    sh.fragmentShader = fs;
+    if (face) sh.uniforms.pomScale = { value: DEPTH / face };
   };
-  m.customProgramCacheKey = () => (uvSpan ? 'seal-face-shade' : 'seal-body-shade');
+  m.customProgramCacheKey = () => (face ? `seal-face-sdf-${face}` : 'seal-body-shade');
   m.needsUpdate = true;
 }
 
 export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   if (!U) {
-    U = { shadeK: { value: 1 }, shadeLine: { value: new THREE.Vector4(SHADE.nx, SHADE.nz, SHADE.c, SHADE.pen) }, shadeSun: { value: new THREE.Vector3(0, 1, 0) }, shadeY: { value: 0 } };
+    U = {
+      shadeK: { value: 1 }, shadeLine: { value: new THREE.Vector4(SHADE.nx, SHADE.nz, SHADE.c, SHADE.pen) },
+      shadeSun: { value: new THREE.Vector3(0, 1, 0) }, shadeY: { value: 0 },
+      matBounce: { value: 1 }, matTint: { value: new THREE.Vector3(...BOUNCE) },
+    };
     const k = manifest.key, d = new THREE.Vector3(...k.pos).sub(new THREE.Vector3(...k.target)).normalize();
     U.shadeSun.value.copy(d);
   }
   for (const g of [...o.children]) {
-    if (/^seal-\d$/.test(g.name)) {
-      const pivot = new THREE.Object3D();
-      pivot.name = `${g.name}-pivot`;
-      g.position.set(0, -T / 2, 0);
-      pivot.add(g);
-      scene.add(pivot);
-      // three.js draws back faces into the shadow map by default, and the faces and lathes are open surfaces, so only
-      // a thin ring of the seal would cast. Both sides cast; the seal receives no shadow, so there is no acne to see.
-      g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.material.shadowSide = THREE.DoubleSide; } });
-      pivots[+g.name.slice(5) - 1] = pivot;
-      if (g.name === 'seal-3') {
-        // Entry 3 gets its own materials, so tempering it leaves the others steel. The face glows through its own
-        // colour map, so the struck face shines and the cut letters stay dark: the relief reads while it is hot.
-        g.traverse((m) => {
-          if (!m.isMesh) return;
-          m.material = m.material.clone();
-          if (m.material.map) m.material.emissiveMap = m.material.map;
-          steel3.push([m.material, m.material.color.clone(), m.material.roughness]);
-        });
-        three3 = { face: g.getObjectByName('seal-3-face'), rewritten: g.getObjectByName('seal-3-face-rewritten') };
-        three3.rewritten.visible = false;
-      }
-      if (g.name === 'seal-4') {
-        // Entry 4 is never reached once entry 3 breaks; it goes cold beside the break.
-        g.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); dim4.push([m.material, m.material.color.clone()]); } });
-      }
+    if (!/^seal-\d$/.test(g.name)) continue;
+    const pivot = new THREE.Object3D();
+    pivot.name = `${g.name}-pivot`;
+    g.position.set(0, -T / 2, 0);
+    pivot.add(g);
+    scene.add(pivot);
+    // three.js draws back faces into the shadow map by default, and the faces and lathes are open surfaces, so only
+    // a thin ring of the seal would cast. Both sides cast; the seal receives no shadow, so there is no acne to see.
+    g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.material.shadowSide = THREE.DoubleSide; } });
+    pivots[+g.name.slice(5) - 1] = pivot;
+    if (g.name === 'seal-3') {
+      // Entry 3 gets its own materials, so tempering it leaves the others steel.
       g.traverse((m) => {
-        if (!m.isMesh || patched.has(m.material)) return;
-        const face = /-face/.test(m.name);
-        if (face) for (const t of ['map', 'normalMap', 'roughnessMap', 'anisotropyMap']) if (m.material[t]) m.material[t].anisotropy = maxAniso;
-        patch(m.material, face ? (slot.id === 'seal' ? 2 * RF : RF) : 0);
-        patched.add(m.material);
+        if (!m.isMesh) return;
+        m.material = m.material.clone();
+        steel3.push([m.material, m.material.color.clone()]);
       });
-    } else if (g.name === 'contact') {
-      contact = g;
-      contact.renderOrder = 2;
+      three3 = { face: g.getObjectByName('seal-3-face'), rewritten: g.getObjectByName('seal-3-face-rewritten') };
+      three3.rewritten.visible = false;
     }
+    if (g.name === 'seal-4') {
+      // Entry 4 is never reached once entry 3 breaks; it goes cold beside the break.
+      g.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); dim4.push([m.material, m.material.color.clone()]); } });
+    }
+    g.traverse((m) => {
+      if (!m.isMesh || patched.has(m.material)) return;
+      const face = /-face/.test(m.name);
+      if (face) for (const t of ['map', 'normalMap', 'roughnessMap', 'anisotropyMap']) if (m.material[t]) m.material[t].anisotropy = maxAniso;
+      // World units per UV: seal 1's face fills its tile (2 RF); the chain's faces are tiles of a 2x2 atlas (4 RF).
+      patch(THREE, m.material, face ? (slot.id === 'seal' ? 2 * RF : 4 * RF) : 0);
+      patched.add(m.material);
+    });
   }
 }
 
@@ -163,13 +220,36 @@ export async function setup({ THREE, scene, renderer, manifest, base }) {
   const edgeMap = new THREE.DataTexture(edge, E, E);
   edgeMap.magFilter = edgeMap.minFilter = THREE.LinearFilter;
   edgeMap.needsUpdate = true;
-  // As the seal lifts the mat falls away and goes out of focus: nine taps on a disc, read from a softer mip, widen
-  // with mood 'blur' the way a lens focused on the rising seal loses the surface behind it.
-  const matMat = new THREE.MeshBasicMaterial({ map: a, alphaMap: edgeMap, toneMapped: false, transparent: true, depthWrite: false });
-  const blur = { value: 0 };
+  // The mat is a lit plane under the same key light and shadow map as the seal. The photograph already holds the
+  // sun and the window's shadow, so the plane shows it as photographed wherever the key light reaches it, and the
+  // light the scene computes only scales it: under the seal's own shadow the sunlit mat falls to the photograph's shade
+  // share (SHARE), in the window's shadow nothing changes (the sun is already gone there), and close round the rim the
+  // seal shuts out some of the sky too (contact occlusion, only while it rests on the mat). The shadow is read from the
+  // key light's shadow map with a search for the seal above each point and sixteen taps on a disc whose radius is that
+  // gap times the window's angular size (LIGHT): hard where the seal touches the mat, softer as the gap grows, and round
+  // at every width, where the engine's square PCF pattern spread a lifted seal's shadow into a square.
+  // As the seal lifts the mat falls away, goes out of focus (nine taps on a disc from a softer mip, widening with mood
+  // 'blur' the way a lens focused on the rising seal loses the surface behind it) and the desk light goes out (mood
+  // 'mat'), which is how the reference leaves its mat: it goes dark, it does not fade.
+  M = {
+    matBlur: { value: 0 }, matLight: { value: 1 }, matSearch: { value: 0.05 },
+    matShadowGeo: { value: new THREE.Vector3(2 * (manifest.key.shadow?.box ?? 4), (manifest.key.shadow?.far ?? 40) - 0.1, manifest.key.shadow?.size ?? 2048) },
+    matAO: { value: new THREE.Vector4(0, 0, 0, 0) }, matShare: { value: new THREE.Vector3(...SHARE) },
+    matShade: { value: new THREE.Vector4(SHADE.nx, SHADE.nz, SHADE.c, SHADE.pen) },
+  };
+  const matMat = new THREE.MeshLambertMaterial({ map: a, alphaMap: edgeMap, toneMapped: false, transparent: true, depthWrite: false });
   matMat.onBeforeCompile = (sh) => {
-    sh.uniforms.matBlur = blur;
+    Object.assign(sh.uniforms, M);
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vMatWorld;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMatWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float matBlur;
+uniform float matLight;
+uniform float matSearch;
+uniform vec3 matShadowGeo;
+uniform vec4 matAO;
+uniform vec3 matShare;
+uniform vec4 matShade;
+varying vec3 vMatWorld;
 vec4 matSample(vec2 uv) {
   if (matBlur < 0.001) return texture2D(map, uv);
   float r = matBlur * 0.011, bias = matBlur * 3.2;
@@ -180,55 +260,87 @@ vec4 matSample(vec2 uv) {
   }
   return s / 9.0;
 }
-void main() {`).replace('#include <map_fragment>', '#ifdef USE_MAP\n  diffuseColor *= matSample(vMapUv);\n#endif');
+const vec2 matDisc[16] = vec2[](vec2(-0.94201624, -0.39906216), vec2(0.94558609, -0.76890725), vec2(-0.094184101, -0.92938870),
+  vec2(0.34495938, 0.29387760), vec2(-0.91588581, 0.45771432), vec2(-0.81544232, -0.87912464), vec2(-0.38277543, 0.27676845),
+  vec2(0.97484398, 0.75648379), vec2(0.44323325, -0.97511554), vec2(0.53742981, -0.47373420), vec2(-0.26496911, -0.41893023),
+  vec2(0.79197514, 0.19090188), vec2(-0.24188840, 0.99706507), vec2(-0.81409955, 0.91437590), vec2(0.19984126, 0.78641367),
+  vec2(0.14383161, -0.14100790));
+// 1 where the key light reaches the mat, 0 under the seal; matShadowGeo is the shadow camera's width, depth and size.
+float matSun() {
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  vec4 sc = vDirectionalShadowCoord[0];
+  sc.xyz /= sc.w;
+  sc.z += directionalLightShadows[0].shadowBias;
+  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
+  float a = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
+  float search = matSearch / matShadowGeo.x, sum = 0.0, n = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float d = unpackRGBAToDepth(texture2D(directionalShadowMap[0], sc.xy + rot * matDisc[i] * search));
+    if (d < sc.z) { sum += d; n += 1.0; }
+  }
+  if (n < 0.5) return 1.0;
+  float gap = (sc.z - sum / n) * matShadowGeo.y;
+  float r = max(1.5 / matShadowGeo.z, gap * ${LIGHT.toFixed(3)} / matShadowGeo.x), lit = 0.0;
+  for (int i = 0; i < 16; i++) lit += step(sc.z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], sc.xy + rot * matDisc[i] * r)));
+  return lit / 16.0;
+#else
+  return 1.0;
+#endif
+}
+void main() {
+  vec4 matTex = vec4(1.0);`)
+      // The photograph is held apart; the lights below see a white surface.
+      .replace('#include <map_fragment>', '#ifdef USE_MAP\n  matTex = matSample(vMapUv);\n#endif')
+      .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
+  float sun = matSun();
+  // In the photograph's window shadow there is no sun to take away.
+  float open = 1.0 - smoothstep(-matShade.w, matShade.w, dot(matShade.xy, vMatWorld.xz) + matShade.z);
+  // Contact occlusion round the seal's rim while it rests on the mat.
+  float rimD = max(0.0, length(vMatWorld.xz - matAO.xy) - ${R.toFixed(1)});
+  float ao = 1.0 - matAO.z * (0.55 * exp(-rimD / 0.04) + 0.25 * exp(-rimD / 0.18));
+  vec3 lit = mix(vec3(ao), (1.0 - matShare) * sun * mix(1.0, ao, 0.5) + matShare * ao, open);
+  vec3 outgoingLight = matTex.rgb * lit * matLight;`);
   };
-  matMat.userData.blur = blur;
   mat = new THREE.Mesh(geo, matMat);
   mat.position.set(ph.center[0], -0.002, ph.center[1]);
+  // The mat reads the shadow map itself (matSun), so the engine's own lookup is switched off for it.
+  mat.receiveShadow = false;
   mat.renderOrder = 1;
-  // The seal's cast shadow takes the colour of the photograph's own shadow on the mat (sampled at 2700, 1900).
-  catcher = new THREE.Mesh(geo, new THREE.ShadowMaterial({ color: 0x0c1b1d, opacity: 0.5, depthWrite: false }));
-  catcher.position.copy(mat.position);
-  catcher.scale.set(1.6, 1, 1.6);
-  catcher.receiveShadow = true;
-  catcher.renderOrder = 2;
-  scene.add(room, mat, catcher);
-  // Entry 3 tempered: steel taken past straw to an amber bronze. Both colours come from the page's own tokens: the
-  // metal is the accent (the "Entry 3 broken" label under it) warmed toward the fail red, which gives the highlights
-  // their copper, and held at about two thirds so the reflections stay darker than the label; the face glows faintly
-  // in the accent itself. The glow is kept low so the struck letters still read by the key light, not by the glow.
+  scene.add(room, mat);
+  // Entry 3 tempered: steel taken past straw to an amber bronze, still a metal, so it keeps its turning and its
+  // reflections. Both colours come from the page's own tokens: the metal is the accent (the "Entry 3 broken" label
+  // under it) warmed toward the fail red, which gives the highlights their copper; the glow is a breath of the accent,
+  // low enough that the struck letters read by the key light, not by the glow.
   const token = (name, fallback) => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback);
   glow = token('--accent', '#f9ad26');
-  heat = glow.clone().lerp(token('--fail', '#ff9c8a'), 0.3).multiplyScalar(0.66);
+  heat = glow.clone().lerp(token('--fail', '#ff9c8a'), 0.3).multiplyScalar(0.82);
   ground = scene.background?.clone();
 }
 
 const up = [0, 0, 0];
-export function frame({ THREE, scene, camera, mood, key }) {
+export function frame({ THREE, scene, camera, renderer, mood, key }) {
   if (!mat) return;
-  const drop = mood.drop ?? 0, y = -0.002 - DROP * drop;
-  mat.material.opacity = mood.mat;
-  mat.visible = mood.mat > 0.001;
+  const L = mood.mat ?? 0, drop = mood.drop ?? 0, y = -0.002 - DROP * drop;
+  mat.visible = L > 0.001;
   mat.position.y = y;
-  catcher.position.y = y + 0.001;
   room.position.y = -0.004 - DROP * drop;
-  mat.material.userData.blur.value = mood.blur ?? 0;
+  M.matBlur.value = mood.blur ?? 0;
+  M.matLight.value = L;
+  U.matBounce.value = L;
+  // The shadow map is drawn only while there is a mat to fall on; nothing else in the scene receives one.
+  renderer.shadowMap.autoUpdate = mat.visible;
   room.material.color.setScalar(mood.room);
   // The room photo fades to the ground colour at its edges, so the background dims with it and no plane edge shows.
   if (ground) scene.background.copy(ground).multiplyScalar(mood.room);
-  if (mood.envx != null) scene.environmentRotation.x = mood.envx * Math.PI / 180;
-  catcher.material.opacity = mood.shadow;
-  catcher.visible = mood.shadow > 0.001;
-  if (U) { U.shadeK.value = mood.gobo ?? 0; U.shadeY.value = y; }
-  // The cast shadow is tight while the seal sits on the mat and spreads and softens as it rises.
-  if (key && mood.soft != null) key.shadow.radius = mood.soft;
+  U.shadeK.value = mood.gobo ?? 0;
+  U.shadeY.value = y;
   const s1 = pivots[0];
-  if (contact && s1) {
-    const h = Math.max(0, s1.position.y - 0.15);
-    contact.position.set(s1.position.x, y + 0.002, s1.position.z);
-    contact.scale.setScalar(1 + h * 0.9);
-    contact.material.opacity = mood.contact / (1 + h * 3);
-    contact.visible = mood.contact > 0.001;
+  if (s1) {
+    const h = Math.max(0, s1.position.y - T / 2 - y - 0.002);
+    M.matAO.value.set(s1.position.x, s1.position.z, Math.exp(-h / 0.08), 0);
+    // The blocker search reaches as far as the widest penumbra the seal can cast from where it is.
+    M.matSearch.value = (h + T + 2 * R) * LIGHT + 0.02;
   }
   // Entry 3 rewritten: its face now reads the new answer, and the steel tempers where the chain breaks.
   const t = mood.tamper ?? 0;
@@ -237,14 +349,14 @@ export function frame({ THREE, scene, camera, mood, key }) {
     three3.rewritten.visible = t >= 0.5;
     // The glow dies with the light (mood.lit), so the seal does not shine on after the chain has gone dark.
     const lit = mood.lit ?? 1;
-    for (const [m, c, r] of steel3) {
+    for (const [m, c] of steel3) {
       m.color.copy(c).lerp(heat, t);
-      m.roughness = r + 0.08 * t;
-      m.emissive.copy(glow).multiplyScalar((m.emissiveMap ? 0.2 : 0.05) * t * lit);
+      m.emissive.copy(glow).multiplyScalar(0.015 * t * lit);
     }
   }
   for (const [m, c] of dim4) m.color.copy(c).multiplyScalar(1 - 0.45 * t);
-  // Labels sit under each seal, placed from the camera so they follow the seal on screen.
+  // Labels sit under each seal, placed from the camera so they follow the seal on screen; each label's top edge is
+  // its anchor, so a third line under entry 4 grows downward and the row's labels stay level.
   const v = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
   up[0] = camUp.x; up[1] = camUp.y; up[2] = camUp.z;
   labels.forEach((el, i) => {

@@ -1,13 +1,14 @@
 // build-seal.mjs: makes the seals and their light from data, so every asset on the stage can be made again.
 //   node scripts/seal/build-seal.mjs [--hdri <studio_small_09_1k.hdr>] [--plate <the 4K mat photograph>]
 // Reads media/seal/record.json (written by scripts/build-record.mjs from js/gate.js) and writes:
-//   media/seal/seal.glb    entry 1's seal and its contact shadow (the first screen)
+//   media/seal/seal.glb    entry 1's seal (the first screen)
 //   media/seal/chain.glb   entries 2 to 4, and entry 3 a second time with its decision rewritten (the tamper)
-//   media/seal/env.hdr     Poly Haven's studio_small_09 (CC0), graded neutral with the mat's teal below and halved, for reflections
+//   media/seal/env.hdr     Poly Haven's studio_small_09 (CC0), graded neutral, a dark room below the table, halved, for reflections
 //   media/seal/blue-noise.png, img/plate-3600.webp, img/desk-room.webp
 // The body is two three.js LatheGeometry pieces turned from a filleted profile, welded to a knurl built as real teeth.
-// The face and the contact shadow are rasterised here (sharp renders the engraving as SVG in Cascadia Mono, SIL OFL),
-// turned into height, normal, roughness and anisotropy maps, and written into the GLB by three's GLTFExporter. Each
+// The face is rasterised here (sharp renders the engraving as SVG in Cascadia Mono, SIL OFL), its cut kept as a signed
+// distance field and its turning and wear as normal, roughness and anisotropy maps, and written into the GLB by three's
+// GLTFExporter. Each
 // seal's node carries what it strikes (extras.struck), which scripts/check-seals.mjs holds to the gate.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -74,28 +75,29 @@ function edt(on, w, h) {
   return g;
 }
 
-// The cut as a profile of distance: the engraving is drawn at twice the tile's size, its edge found exactly, and every
-// pixel's depth set by how far it lies inside or outside that edge, so the wall is one smooth slope WALL pixels either
-// side of the edge whatever the glyph's angle. Averaged back down to the tile, it carries no stair steps for the normal
-// map to light. (A blurred raster gave a wall whose slope followed the pixel grid, and the closeup showed it.)
-const WALL = 2;
+// The cut as a signed distance field: the engraving is drawn at twice the tile's size, its edge found exactly, and every
+// pixel keeps how far it lies inside (+) or outside (-) that edge, in tile pixels. The stage shapes the wall from it per
+// screen pixel (scene.js): a distance interpolates in straight lines between texels, so the edge stays a clean curve at
+// any magnification, where a raster of the cut's depth showed its texels as stair steps in the closeup. SR is the
+// distance the alpha channel can carry either side of the edge; WALL is the wall's half width, as the cutter leaves it.
+const WALL = 2, SR = 4;
 async function cutProfile(svgAt, S) {
   const S2 = S * 2, cov = await gray(svgAt(S2), S2, S2);
   const inside = new Uint8Array(S2 * S2), outside = new Uint8Array(S2 * S2);
   for (let i = 0; i < cov.length; i++) { inside[i] = cov[i] >= 0.5; outside[i] = !inside[i]; }
   const toIn = edt(inside, S2, S2), toOut = edt(outside, S2, S2);
-  const k = new Float32Array(S * S);
+  const k = new Float32Array(S * S), sd = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    let s = 0;
+    let s = 0, d = 0;
     for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       const i = (y * 2 + oy) * S2 + x * 2 + ox;
-      const sd = (inside[i] ? Math.sqrt(toOut[i]) - 0.5 : 0.5 - Math.sqrt(toIn[i])) / 2; // in tile pixels, + inside
-      const t = Math.min(1, Math.max(0, (sd + WALL) / (2 * WALL)));
-      s += t * t * (3 - 2 * t);
+      const di = (inside[i] ? Math.sqrt(toOut[i]) - 0.5 : 0.5 - Math.sqrt(toIn[i])) / 2; // in tile pixels, + inside
+      const t = Math.min(1, Math.max(0, (di + WALL) / (2 * WALL)));
+      s += t * t * (3 - 2 * t); d += di;
     }
-    k[y * S + x] = s / 4;
+    k[y * S + x] = s / 4; sd[y * S + x] = d / 4;
   }
-  return k;
+  return { k, sd };
 }
 
 // Height to a tangent-space normal map (glTF convention: +X right, +Y up the image, +Z out).
@@ -123,19 +125,17 @@ function ring(text, cx, cy, r, size, weight, startDeg, spanDeg, upright = false)
     return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" transform="rotate(${(upright ? deg - 180 : deg).toFixed(3)} ${x.toFixed(2)} ${y.toFixed(2)})" text-anchor="middle" dominant-baseline="central">${c === ' ' ? '&#160;' : c}</text>`;
   }).join('');
 }
-// The parent hash, cut down to its first sixteen and last eight digits around an ellipsis, as the console shortens a
-// hash: at the size the ring allows, all 64 digits were dots.
-const prevText = (prev) => `PREV ${prev.slice(0, 16)}…${prev.slice(-8)}`;
 function faceSVG(entry, S, decision = entry.decision) {
   const c = S / 2, u = c / RF; // px per unit
   const f = (t) => `font-family="Cascadia Mono" fill="white"`;
-  const hashR = 0.865 * u, prevR = 0.70 * u, prev = prevText(entry.prev), prevSpan = prev.length * 0.092 / 0.70 * 180 / Math.PI;
+  const hashR = 0.865 * u, prevR = 0.70 * u;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">
 <rect width="${S}" height="${S}" fill="black"/>
 <g ${f()} font-weight="500" font-size="${(0.074 * u).toFixed(1)}">${ring(entry.hash, c, c, hashR, 0, 500, 14, 332)}</g>
 <g ${f()} font-weight="600" font-size="${(0.05 * u).toFixed(1)}" letter-spacing="1">${ring('SHA-256', c, c, hashR, 0, 600, -10, 20)}</g>
 <circle cx="${c}" cy="${c}" r="${(0.792 * u).toFixed(1)}" fill="none" stroke="white" stroke-width="${(0.012 * u).toFixed(1)}"/>
-<g ${f()} font-weight="500" font-size="${(0.068 * u).toFixed(1)}">${ring(prev, c, c, prevR, 0, 500, 180 + prevSpan / 2, prevSpan, true)}</g>
+<g ${f()} font-weight="500" font-size="${(0.062 * u).toFixed(1)}">${ring(entry.prev, c, c, prevR, 0, 500, 12, 336)}</g>
+<g ${f()} font-weight="600" font-size="${(0.05 * u).toFixed(1)}" letter-spacing="1">${ring('PREV', c, c, prevR, 0, 600, -8, 16)}</g>
 <circle cx="${c}" cy="${c}" r="${(0.608 * u).toFixed(1)}" fill="none" stroke="white" stroke-width="${(0.008 * u).toFixed(1)}"/>
 <text x="${c}" y="${(c - 0.33 * u).toFixed(1)}" ${f()} font-weight="600" font-size="${(0.085 * u).toFixed(1)}" text-anchor="middle" letter-spacing="${(0.03 * u).toFixed(1)}">ENTRY</text>
 <text x="${c}" y="${(c + 0.155 * u).toFixed(1)}" ${f()} font-weight="700" font-size="${(0.5 * u).toFixed(1)}" text-anchor="middle">${entry.seq}</text>
@@ -155,11 +155,12 @@ function scratchSVG(S, n) {
   return s + '</svg>';
 }
 
-// One face tile: height (engraving, face-turning rings, scratches) to normal, roughness, colour and anisotropy. The
-// colour map's alpha carries the cut as height (255 the face, 0 the floor of the cut), which the stage reads for
-// parallax relief; the material is opaque, so the alpha never reaches the screen as transparency.
+// One face tile: the turning, the wear and the scratches to normal, roughness, colour and anisotropy. The colour map's
+// alpha carries the cut's signed distance (128 the edge, 255 SR pixels inside, 1 SR outside), from which the stage
+// shapes the wall, darkens the floor, roughens both and marches the parallax relief; the material is opaque, so the
+// alpha never reaches the screen as transparency. The cut stays out of the rasters here, so none of them shows a texel.
 async function faceMaps(entry, S, decision) {
-  const cut = await cutProfile((s) => faceSVG(entry, s, decision), S); // the cutter leaves a sloped wall
+  const { k: cut, sd } = await cutProfile((s) => faceSVG(entry, s, decision), S); // the cutter leaves a sloped wall
   const sc = await gray(scratchSVG(S, Math.round(S / 9)), S, S);
   const h = new Float32Array(S * S), rough = new Uint8Array(S * S * 3), col = new Uint8Array(S * S * 4), an = new Uint8Array(S * S * 3);
   const c = S / 2, pitch = S / 680; // a 0.12 mm feed, about three pixels at 2048
@@ -170,17 +171,16 @@ async function faceMaps(entry, S, decision) {
     const w = (coarse(x / S, y / S) - 0.5) * 0.7 + (fine(x / S, y / S) - 0.5) * 0.3; // handling wear, centreless
     // The turning itself is left to the anisotropy below: its 0.12 mm feed is finer than a pixel at any distance the
     // page shows, and drawn into height it beats against the mip levels into rings round the centre.
-    const k = cut[i], wall = 4 * k * (1 - k);
-    h[i] = -2.6 * k - 0.5 * sc[i] * (1 - k);
-    // Roughness (G) and metal (B): turned steel is satin, the cut floor is matte, a fresh scratch is brighter. The wall
-    // is rougher still: its normal turns through seventy degrees in two pixels, and a glossy wall that steep sparkles
-    // as the face turns. The base is a touch rougher than before so the turning's streak no longer clips to white.
-    const g = 0.28 + 0.06 * w + 0.22 * k + 0.3 * wall - 0.08 * sc[i] * (1 - k);
+    const k = cut[i];
+    h[i] = -0.5 * sc[i] * (1 - k); // scratches only: the cut's wall is shaped on the stage from the distance
+    // Roughness (G) and metal (B): turned steel is satin and a fresh scratch is brighter. The cut floor's matte and the
+    // wall's extra roughness are added on the stage from the same distance (scene.js), so they share the wall's edge.
+    const g = 0.28 + 0.06 * w - 0.08 * sc[i] * (1 - k);
     rough[i * 3] = 255; rough[i * 3 + 1] = Math.round(Math.min(1, Math.max(0.05, g)) * 255); rough[i * 3 + 2] = 255;
-    // Colour: steel, the cut floor darker where years of handling have left it; alpha is the height for relief.
-    const base = 196 + 12 * w - 58 * k;
+    // Colour: steel with its handling wear; the stage darkens the cut floor. Alpha is the cut's distance.
+    const base = 196 + 12 * w;
     col[i * 4] = Math.round(base * 0.985); col[i * 4 + 1] = Math.round(base * 0.99); col[i * 4 + 2] = Math.round(base);
-    col[i * 4 + 3] = 1 + Math.round((1 - k) * 254); // never 0: WebP may rewrite the colour under a clear pixel
+    col[i * 4 + 3] = 1 + Math.round(Math.min(1, Math.max(0, 0.5 + sd[i] / (2 * SR))) * 254); // never 0: WebP may rewrite the colour under a clear pixel
     // Anisotropy: along the turning, the circle through this point; weaker in the cuts, none at the centre.
     const tx = -Math.sin(th), ty = Math.cos(th), st = Math.min(1, rho / 0.05) * (1 - 0.7 * k);
     an[i * 3] = Math.round((tx * 0.5 + 0.5) * 255); an[i * 3 + 1] = Math.round((-ty * 0.5 + 0.5) * 255); an[i * 3 + 2] = Math.round(st * 255);
@@ -188,22 +188,6 @@ async function faceMaps(entry, S, decision) {
   return { normal: normals(h, S, S, 2.6), rough, col, an };
 }
 
-// The contact shadow: occlusion where the rim meets the mat, a dark line under the chamfer that is gone within about a
-// millimetre, and a faint skirt within four. The seal's cast shadow, from the sun's direction, does the rest; the wide
-// even halo this map used to carry read as a blob under the seal. At 1024 pixels over 2.6 units the line is seven
-// pixels wide, where at 256 it was one and the filter spread it.
-const CP = 2.6; // the contact plane's width in units
-async function contactMap(S = 1024) {
-  const a = new Uint8Array(S * S * 4), c = S / 2, edge = R / (CP / 2);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const r = Math.hypot(x - c + 0.5, y - c + 0.5) / c / edge; // 1 at the seal's rim
-    const v = r < 1 ? 0.97 : Math.exp(-((r - 1) / 0.012)) * 0.92 + Math.exp(-((r - 1) / 0.04)) * 0.12;
-    a[(y * S + x) * 4 + 3] = Math.round(Math.min(1, v) * 255);
-  }
-  return a;
-}
-
-// ---- Textures carried to the exporter as already-encoded files ---------------------------------------------------------
 // GLTFExporter draws each image to a canvas and asks it for a file. In Node there is no canvas, so this one hands back
 // the file sharp already encoded, and the image's MIME type is set from it after export.
 const encoded = new Map();
@@ -368,11 +352,8 @@ if (!e1 || !e4) throw new Error('media/seal/record.json needs four entries; run 
 
 const S1 = 2048;
 const face1 = await faceMaterial('face, entry 1', await faceMaps(e1, S1), S1);
-const contact = new THREE.Mesh(new THREE.PlaneGeometry(CP, CP).rotateX(-Math.PI / 2).translate(0, 0.0015, 0),
-  new THREE.MeshBasicMaterial({ name: 'contact shadow', color: 0x000000, transparent: true, depthWrite: false, map: tex(await png(await contactMap(), 1024, 1024, 4), 'image/png', 1024, 1024, { srgb: true }) }));
-contact.name = 'contact';
 const struck = (e, decision = e.decision) => ({ seq: e.seq, hash: e.hash, prev: e.prev, decision, rule: e.rule });
-await build('seal.glb', [{ name: 'seal-1', struck: struck(e1), faces: [{ name: 'seal-1-face', material: face1 }] }], [contact]);
+await build('seal.glb', [{ name: 'seal-1', struck: struck(e1), faces: [{ name: 'seal-1-face', material: face1 }] }]);
 
 // The chain seals stand at a fifth of the first seal's size on screen (190 to 200 CSS px at 1440, under 100 at 390), so
 // their atlas tiles are 768 pixels, still two texels per device pixel at 2x, which keeps the scene under its 5 MB budget.
@@ -390,22 +371,30 @@ await build('chain.glb', [
 // ---- Light: the HDRI, graded to the shaded side of the mat photograph and halved to 512 by 256 ----------------------
 // The studio's dim walls are pushed further down, its white cyclorama keeps its own fall-off from bright to dim, and the
 // softboxes are taken down to about forty times the wall: polished steel seen face-on then reflects a dark room with a
-// graded light in it, not an even grey, and no single lamp flashes across the face as it turns. Below the horizon the
-// mat's own colour comes back, dimmer, as the bounce.
+// graded light in it, not an even grey. The map is graded as the stage turns it (stage.json envRotation), so "below" is
+// below the table: there the room is dark walnut and no lamp shines, since the two softboxes that sat there put a warm
+// highlight on the seal's lower right, under the photograph's shadow. The mat's green is not in the map at all: the stage
+// adds it to what the steel reflects downward while the mat is lit, and takes it away with the mat (scene.js).
 const hdri = arg('--hdri', join(root, 'build', 'assets', 'studio_small_09_1k.hdr'));
+const ROOM = [0.95, 0.8, 0.66]; // the dark walnut below the table, as a tint; scene.js holds the same three numbers
 if (existsSync(hdri)) {
   const b = readFileSync(hdri);
   const src = new HDRLoader().setDataType(THREE.FloatType).parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
   // The room is graded neutral, a shade cool, as the shaded side of the photograph is: the warmth is the sun's alone,
-  // and the key light carries it. Below the horizon the mat's own green-teal (sampled from the lit plate at 1300, 1300)
-  // comes back as the bounce, so the steel's lower edge picks up the mat it stands on instead of a bronze studio floor.
-  const W = src.width / 2, Hh = src.height / 2, warm = [0.97, 0.99, 1.0], mat = [0.6, 0.86, 0.74], px = new Float32Array(W * Hh * 3);
+  // and the key light carries it. Three.js looks a reflection up at R(-e) applied to the world direction (WebGLMaterials
+  // negates the rotation), so a texel's world direction is the inverse of that applied to its own.
+  const stage = JSON.parse(readFileSync(join(out, 'stage.json'), 'utf8'));
+  const toWorld = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...(stage.envRotation ?? [0, 0, 0]).map((d) => -d * Math.PI / 180))).invert();
+  const W = src.width / 2, Hh = src.height / 2, warm = [0.97, 0.99, 1.0], px = new Float32Array(W * Hh * 3), dir = new THREE.Vector3();
   for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
     const rgb = [0, 1, 2].map((c) => { let s = 0; for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) s += src.data[((y * 2 + oy) * src.width + x * 2 + ox) * 4 + c]; return s / 4; });
     const L = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
     const g = (0.06 + 0.94 * L * L / (L * L + 4)) * 40 / (40 + L); // the dark end expanded, the lamps given a knee
-    const below = Math.min(1, Math.max(0, (y + 0.5) / Hh - 0.5) / 0.08);                                 // 0 above the horizon, 1 just under it
-    for (let c = 0; c < 3; c++) px[(y * W + x) * 3 + c] = rgb[c] * g * warm[c] * (1 - below + below * 0.5 * mat[c]);
+    const phi = ((x + 0.5) / W - 0.5) * 2 * Math.PI, th = (0.5 - (y + 0.5) / Hh) * Math.PI;   // three's equirect: row 0 is up
+    dir.set(Math.cos(th) * Math.cos(phi), Math.sin(th), Math.cos(th) * Math.sin(phi)).applyMatrix4(toWorld);
+    const below = Math.min(1, Math.max(0, 0.05 - dir.y) / 0.2);   // 0 above the table, 1 a little under it
+    const lamp = below ? Math.min(1, 0.6 / Math.max(L, 1e-6)) : 1; // nothing below the table outshines its walls
+    for (let c = 0; c < 3; c++) px[(y * W + x) * 3 + c] = rgb[c] * g * warm[c] * (1 - below + below * lamp * 0.5 * ROOM[c]);
   }
   writeFileSync(join(out, 'env.hdr'), rgbe(px, W, Hh));
   console.log(`env.hdr: ${W}x${Hh} from ${hdri}`);
