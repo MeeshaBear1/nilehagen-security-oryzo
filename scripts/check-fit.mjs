@@ -1,4 +1,5 @@
-// check-fit.mjs: the chain fits its frame. From the time all four seals stand in the row until the console arrives,
+// check-fit.mjs: the chain fits its frame. From the time each seal's label shows (manifest labelsAt, from round 22 one
+// seal at a time as each stands in its place) until the console arrives,
 // at 1440 by 900 and at 390 by 844, every seal sits inside the viewport, and every label leaves at least 20 pixels
 // clear of any other seal's rim (on a phone the second row of seals stands under the first row's labels, and the rims
 // cut through the hashes). Run by npm run check. The seals and labels are placed exactly as src/seal/scene.js places
@@ -19,15 +20,18 @@ const LINE = 13 * 1.55, GAP = 2, LABEL_W = 130;    // css/site.css: .seal-labels
 const CLEAR = 20, EDGE = 8;                         // the clearance asked for, and the margin to the viewport's edge
 const fails = [];
 
-// The window the check covers: every seal at its place in the row and the labels shown, until the chain has faded.
-const labelsOn = (p) => (moodAt(manifest.mood, p).labels ?? 0) > 0.05;
+// The window the check covers: each seal from the moment its label shows, until the chain has faded. scene.js fades a
+// label in over LABEL_FADE of progress from its labelsAt entry, under the labels mood.
+const LABEL_FADE = 0.015;
+const labelFrom = (n, narrow) => (manifest.labelsAt ? pick(manifest.labelsAt, narrow)[n - 1] : 0);
+const labelOn = (n, p, narrow) => (moodAt(manifest.mood, p).labels ?? 0) > 0.05 && (p - labelFrom(n, narrow)) / LABEL_FADE > 0.05;
 for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
   const narrow = layout === 'narrow';
   const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 500);
   cam.up.set(...manifest.up);
   let worst = Infinity, at = null, checked = 0;
   for (let p = 0.5; p <= 1.0001; p += 0.005) {
-    if (!labelsOn(p)) continue;
+    if (![1, 2, 3, 4].some((n) => labelOn(n, p, narrow))) continue;
     const mood = moodAt(manifest.mood, p);
     if ((mood.key ?? 1) < 0.15) continue; // the chain has gone dark ahead of the console
     checked++;
@@ -45,9 +49,11 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
       }
       const [lx, ly] = px(o.position.clone().addScaledVector(camUp, -LABEL_DROP));
       const broken = (mood.tamper ?? 0) >= 0.5, lines = n === 4 && broken ? 3 : 2;
-      return { n, box: [x0, x1, y0, y1], label: [lx - LABEL_W / 2, lx + LABEL_W / 2, ly, ly + lines * LINE + (lines - 1) * GAP] };
+      return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - LABEL_W / 2, lx + LABEL_W / 2, ly, ly + lines * LINE + (lines - 1) * GAP] };
     });
     for (const s of seals) {
+      // A seal still on its way in comes from beyond the frame; it is held to the frame once its label shows.
+      if (!s.on) continue;
       const [x0, x1, y0, y1] = s.box;
       if (x0 < EDGE || x1 > W - EDGE || y0 < EDGE || y1 > H - EDGE) fails.push(`${layout} p ${p.toFixed(3)}: seal ${s.n} leaves the frame (${x0.toFixed(0)}..${x1.toFixed(0)} x ${y0.toFixed(0)}..${y1.toFixed(0)})`);
       const [lx0, lx1, ly0, ly1] = s.label;

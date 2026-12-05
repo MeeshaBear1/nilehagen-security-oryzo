@@ -36,7 +36,11 @@ const CLOUD_GLSL = `uniform float cloud;
 uniform float cloudRoom;
 `;
 let envBase = null;
-let mat, room, three3 = null, steel3 = [], dim4 = [], heat, glow, ground, U = null, M = null;
+let mat, room, three3 = null, steel3 = [], dim4 = [], heat, glow, ground, U = null, M = null, labelAt = null;
+// Entry 3's temper, per material: only its steel takes one, so every other seal's reads 0.
+const NO_TEMPER = { value: 0 };
+// How far, in progress, a seal's label takes to arrive once its seal stands in place (manifest labelsAt).
+const LABEL_FADE = 0.015;
 const patched = new WeakSet(); // a clone copies userData but not the shader patch, so this tracks the material itself
 const pivots = [];
 const labels = [...document.querySelectorAll('[data-seal-label]')];
@@ -92,6 +96,7 @@ function patch(THREE, m) {
   const fill = !!FILL[m.name];
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
+    sh.uniforms.temper = m.userData.temper ?? NO_TEMPER;
     sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vShadeWorld;\nvarying vec3 vTurnAxis;\nvarying vec3 vTurnCentre;\nvoid main() {')
       .replace('#include <project_vertex>', `#include <project_vertex>
 vShadeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -104,6 +109,9 @@ uniform float shadeY;
 uniform float matBounce;
 uniform vec3 matTint;
 uniform float cutMask;
+uniform float temper;
+uniform vec3 temperCore;
+uniform vec3 temperEdge;
 varying vec3 vShadeWorld;
 varying vec3 vTurnAxis;
 varying vec3 vTurnCentre;
@@ -115,7 +123,16 @@ float plateShade() {
 void main() {`)
       // The grain runs round the axis: the tangent is the axis crossed with the way out from it, laid into the surface.
       // On the axis itself there is no way round, and three's own frame is kept.
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      .replace('#include <lights_physical_fragment>', `{
+    // Entry 3 tempered from where the rewrite struck: amber bronze at the centre, straw further out, and the rim still
+    // steel, the way heat spreads through a disc and colours its oxide by how hot each ring ran (review 11, finding 2).
+    vec3 fromAxis = -vViewPosition - vTurnCentre;
+    fromAxis -= vTurnAxis * dot(fromAxis, vTurnAxis);
+    float ring = clamp(length(fromAxis), 0.0, 1.0);
+    vec3 oxide = mix(temperCore, temperEdge, smoothstep(0.2, 0.8, ring));
+    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, temper * (1.0 - 0.8 * smoothstep(0.7, 0.98, ring)));
+  }
+#include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
   {
     vec3 outward = -vViewPosition - vTurnCentre;
@@ -175,6 +192,7 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
       shadeK: { value: 1 }, shadeLine: { value: new THREE.Vector4(SHADE.nx, SHADE.nz, SHADE.c, SHADE.pen) },
       shadeSun: { value: new THREE.Vector3(0, 1, 0) }, shadeY: { value: 0 },
       matBounce: { value: 1 }, cutMask: { value: 0 }, matTint: { value: new THREE.Vector3(...BOUNCE) },
+      temperCore: { value: new THREE.Vector3() }, temperEdge: { value: new THREE.Vector3() },
     };
     const k = manifest.key, d = new THREE.Vector3(...k.pos).sub(new THREE.Vector3(...k.target)).normalize();
     U.shadeSun.value.copy(d);
@@ -202,7 +220,7 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
       g.traverse((m) => {
         if (!m.isMesh) return;
         m.material = m.material.clone();
-        if (!FILL[m.material.name]) steel3.push([m.material, m.material.color.clone()]);
+        if (!FILL[m.material.name]) { m.material.userData.temper = { value: 0 }; steel3.push([m.material, m.material.color.clone()]); }
       });
       three3 = { face: g.getObjectByName('seal-3-face'), rewritten: g.getObjectByName('seal-3-face-rewritten') };
       three3.rewritten.visible = false;
@@ -355,12 +373,17 @@ void main() {
   const token = (name, fallback) => new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback);
   glow = token('--accent', '#f9ad26');
   heat = glow.clone().lerp(token('--fail', '#ff9c8a'), 0.3).multiplyScalar(0.82);
+  // Straw: the first colour steel takes as it heats, the accent paled toward the steel it grows from.
+  const straw = glow.clone().lerp(new THREE.Color('#c9c4b8'), 0.55);
+  U.temperCore.value.set(heat.r, heat.g, heat.b);
+  U.temperEdge.value.set(straw.r, straw.g, straw.b);
+  labelAt = manifest.labelsAt ?? null;
   ground = scene.background?.clone();
   envBase = scene.environmentRotation.clone();
 }
 
 const up = [0, 0, 0];
-export function frame({ THREE, scene, camera, renderer, mood, key, t: now = 0 }) {
+export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = false, key, t: now = 0 }) {
   if (!mat) return;
   // One cloud for the mat, the desk beyond and the key on the steel.
   C.cloud.value = cloudAt(now);
@@ -397,11 +420,13 @@ export function frame({ THREE, scene, camera, renderer, mood, key, t: now = 0 })
     // The glow dies with the light (mood.lit), so the seal does not shine on after the chain has gone dark.
     const lit = mood.lit ?? 1;
     for (const [m, c] of steel3) {
-      m.color.copy(c).lerp(heat, t);
+      m.color.copy(c);
+      m.userData.temper.value = t;
       m.emissive.copy(glow).multiplyScalar(0.015 * t * lit);
     }
   }
-  for (const [m, c] of dim4) m.color.copy(c).multiplyScalar(1 - 0.45 * t);
+  // Entry 4 goes cold but keeps its words: a quarter darker, where round 21's 0.45 sank its letters into the face.
+  for (const [m, c] of dim4) m.color.copy(c).multiplyScalar(1 - 0.25 * t);
   // Labels sit under each seal, placed from the camera so they follow the seal on screen; each label's top edge is
   // its anchor, so a third line under entry 4 grows downward and the row's labels stay level.
   const v = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -411,7 +436,8 @@ export function frame({ THREE, scene, camera, renderer, mood, key, t: now = 0 })
     if (!pv) { el.style.opacity = '0'; return; }
     v.copy(pv.position).addScaledVector(camUp, -1.18).project(camera);
     el.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, 0)`;
-    el.style.opacity = '';
+    const from = labelAt && (Array.isArray(labelAt) ? labelAt : (narrow ? labelAt.narrow ?? labelAt.wide : labelAt.wide));
+    el.style.opacity = from ? Math.min(1, Math.max(0, (p - from[i]) / LABEL_FADE)).toFixed(3) : '';
   });
 }
 

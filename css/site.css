@@ -93,21 +93,23 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
    alone, a band's width at a time, so the drift costs the browser no repaint. A second, fainter layer of cloud crosses
    at its own angle and pace (html::after and .sky::after). Round 19 left a fainter one out when it read no better than one
    layer (18.9 against 18.5 percent, build/instruments/r19/liveness-r19b.txt); round 21 put it back as strong as the
-   first, because one layer alone reads still to any two looks a whole number of its periods apart. Where the two
-   brightest bands cross, the ground takes a quarter of the daylight, and the faintest words, --ink-2 on --ground-2,
-   still read at 5.6 to 1. */
+   first, because one layer alone reads still to any two looks a whole number of its periods apart. Round 22 made each
+   band a fifth stronger, 15 percent of the daylight at its peak, because review 11 could not tell the chapters' two
+   stills apart by eye. Where the two brightest bands cross, the ground takes 28 percent of the daylight; the faintest
+   words, --ink-2 on --ground-2, still read at 5.2 to 1, and the fail red on the same ground at 4.8 to 1. */
 .sky { display: none; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   body::after, .sky::before { content: ""; position: fixed; z-index: 5; top: calc(var(--sky) * -.4226 - 60px); left: calc(var(--sky) * -.9063 - 60px); right: 0; bottom: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s var(--ease-out);
-    background: repeating-linear-gradient(115deg, transparent 0, color-mix(in srgb, var(--window) 4.4%, transparent) calc(var(--sky) * .11), color-mix(in srgb, var(--window) 12.5%, transparent) calc(var(--sky) * .25), color-mix(in srgb, var(--window) 10%, transparent) calc(var(--sky) * .35), color-mix(in srgb, var(--window) 12%, transparent) calc(var(--sky) * .45), color-mix(in srgb, var(--window) 5%, transparent) calc(var(--sky) * .6), color-mix(in srgb, var(--window) 1%, transparent) calc(var(--sky) * .72), transparent calc(var(--sky) * .85), transparent var(--sky));
+    background: repeating-linear-gradient(115deg, transparent 0, color-mix(in srgb, var(--window) 5.3%, transparent) calc(var(--sky) * .11), color-mix(in srgb, var(--window) 15%, transparent) calc(var(--sky) * .25), color-mix(in srgb, var(--window) 12%, transparent) calc(var(--sky) * .35), color-mix(in srgb, var(--window) 14.4%, transparent) calc(var(--sky) * .45), color-mix(in srgb, var(--window) 6%, transparent) calc(var(--sky) * .6), color-mix(in srgb, var(--window) 1.2%, transparent) calc(var(--sky) * .72), transparent calc(var(--sky) * .85), transparent var(--sky));
     animation: weather var(--sky-period) linear infinite; }
   .is-banded body::after, .sky::before { opacity: 1; }
   html::after, .sky::after { content: ""; position: fixed; z-index: 5; top: calc(var(--sky-b) * -.6428 - 60px); left: calc(var(--sky-b) * -.766 - 60px); right: 0; bottom: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s var(--ease-out);
-    background: repeating-linear-gradient(130deg, transparent 0, color-mix(in srgb, var(--window) 4.4%, transparent) calc(var(--sky-b) * .11), color-mix(in srgb, var(--window) 12.5%, transparent) calc(var(--sky-b) * .25), color-mix(in srgb, var(--window) 10%, transparent) calc(var(--sky-b) * .35), color-mix(in srgb, var(--window) 12%, transparent) calc(var(--sky-b) * .45), color-mix(in srgb, var(--window) 5%, transparent) calc(var(--sky-b) * .6), color-mix(in srgb, var(--window) 1%, transparent) calc(var(--sky-b) * .72), transparent calc(var(--sky-b) * .85), transparent var(--sky-b));
+    background: repeating-linear-gradient(130deg, transparent 0, color-mix(in srgb, var(--window) 5.3%, transparent) calc(var(--sky-b) * .11), color-mix(in srgb, var(--window) 15%, transparent) calc(var(--sky-b) * .25), color-mix(in srgb, var(--window) 12%, transparent) calc(var(--sky-b) * .35), color-mix(in srgb, var(--window) 14.4%, transparent) calc(var(--sky-b) * .45), color-mix(in srgb, var(--window) 6%, transparent) calc(var(--sky-b) * .6), color-mix(in srgb, var(--window) 1.2%, transparent) calc(var(--sky-b) * .72), transparent calc(var(--sky-b) * .85), transparent var(--sky-b));
     animation: weather-b var(--sky-b-period) linear infinite; }
   html.is-banded::after, .sky::after { opacity: 1; }
   .sky { display: block; position: absolute; z-index: -1; inset: 0; clip-path: inset(0); pointer-events: none; visibility: hidden; }
   .is-sheet .sky { visibility: visible; }
+  .chapter--gate .sky { mask-image: linear-gradient(to bottom, transparent 0, #000 40svh); }
   .diagram, .doc-card { position: relative; z-index: 6; }
 }
 @keyframes weather { from { transform: none; } to { transform: translate(calc(var(--sky) * .9063), calc(var(--sky) * .4226)); } }
@@ -169,7 +171,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .gate-rewrite { white-space: nowrap; min-height: 2.75rem; padding: 0 var(--s2); border: 1px solid var(--rule); border-radius: var(--radius); background: none; color: var(--ink); font: 600 .8125rem/1 var(--font-body); cursor: pointer; }
 .gate-rewrite:hover { border-color: var(--accent); color: var(--accent); }
 /* Before any edit each row invites a rewrite in the accent's outline, so the filled accent stays for the one next step. */
-.gate:not([data-edited]) .gate-rewrite { border-color: var(--accent); color: var(--accent); }
+.gate:not([data-edited]) tr[data-seq="3"] .gate-rewrite { border-color: var(--accent); color: var(--accent); }
 @keyframes fresh { from { background: color-mix(in srgb, var(--accent) 35%, transparent); } }
 
 .gate-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); padding: var(--s4) var(--s5) var(--s5); }
@@ -409,7 +411,11 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 /* The console arrives as a sheet over the last frame of the seal, so the broken record hands straight to the gate. It
    also sits over the drifting daylight (z-index 5), so the record's dark fills never take the band. */
 .chapter--gate { position: relative; z-index: 6; }
-.stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -55svh; box-shadow: 0 -30px 60px rgb(0 0 0 / .45); }
+/* Round 22: the sheet starts to rise 15svh sooner, where the chain had stood still while the camera crept (review 11,
+   finding 3), and its top edge is a fall into the ground 30svh deep, so the seals go down into the dark ahead of the
+   sheet and no straight edge crosses them (finding 4). */
+.stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -70svh; border-top: 0; }
+.stage.is-scroll:not(.is-still) + .chapter--gate::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 30svh; pointer-events: none; background: linear-gradient(to bottom, rgb(0 9 12 / 0), rgb(0 9 12 / .55) 45%, var(--ground)); }
 @media (min-width: 62.01rem) { .chapter--gate .chapter-text { grid-column: 1 / span 4; } }
 .chapter--gate .chapter-text h2 { font-size: clamp(2.25rem, 3.6vw, 3.25rem); }
 
