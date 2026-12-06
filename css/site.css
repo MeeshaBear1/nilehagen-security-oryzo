@@ -219,7 +219,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .diagram .pt { fill: var(--accent); }
 .diagram .bad { fill: none; stroke: var(--fail); stroke-width: 3; }
 .diagram .ring { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 7; transform-box: fill-box; transform-origin: center; }
-@media (prefers-reduced-motion: no-preference) { .diagram .ring { animation: ring 6s linear infinite; } }
+@media (prefers-reduced-motion: no-preference) { .diagram .ring { animation: ring 7.3s linear infinite; } }
 @keyframes ring { to { transform: rotate(360deg); } }
 /* The pulse js/main.js runs along each connector, seen only once the connector has drawn. */
 .diagram .pulse { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; opacity: calc((var(--draw, 0) - .95) * 20); }
@@ -429,8 +429,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 /* The tamper's body follows the scroll into the break itself (--tamper), the line that says entry 3 now reads Allowed
    with the three that name the break: from 0.47, whole at 0.5, the moment entry 3 turns and its caption reads BROKEN. A
    0.4 s fade after the break left them blank under that caption (review 18, finding 4), and round 29's lines stood whole
-   over a face still reading HELD (review 19, finding 4). The heading leads with --b3. scripts/check-fit.mjs reads the
-   figures here. */
+   over a face still reading HELD (review 19, finding 4). The heading follows --b3, which from round 32 rises over the same
+   stretch of scroll as these lines, so neither stands whole before the other (review 21, finding 4). scripts/check-fit.mjs
+   reads the figures here and in media/seal/stage.json. */
 .stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] .beat-body p { opacity: clamp(0, (var(--tamper, 0) - .47) * 34, 1); }
 .stage.is-scroll:not(.is-still) .seal-labels { display: block; position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0; list-style: none; pointer-events: none; opacity: var(--labels, 0); }
 .seal-labels li { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 2px; white-space: nowrap; font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }

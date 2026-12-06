@@ -169,6 +169,14 @@ const WORDLESS = 45, WHOLE = 0.95;
     if (shown < WHOLE) fails.push(`the lines that name the break are at ${(shown * 100).toFixed(0)} percent when entry 3 turns at p ${at?.toFixed(4)}, under the ${WHOLE * 100} asked for`);
     const lag = at === null || readable === null ? 0 : (at - readable) * 5 * 900;
     if (lag > LAG) fails.push(`the words of the break are readable from p ${readable.toFixed(4)}, ${lag.toFixed(0)} px of scroll before entry 3 turns at p ${at.toFixed(4)}, over the ${LAG} px allowed: the copy says Broken over a face that still reads HELD`);
+    // From round 32 the tamper's heading keeps the same lockstep as its body, so a frame caught mid-scroll never shows the
+    // heading whole over faint lines and a face still reading HELD (review 21, finding 4: the heading rose over 27 px of
+    // scroll and the body over 9, and the chain strip caught the gap).
+    let head = null;
+    for (let p = 0; p <= 1.0001 && head === null; p += 0.0001) if ((moodAt(manifest.mood, p)[BEAT_KEY.tamper] ?? 0) >= READABLE) head = p;
+    const headLag = at === null || head === null ? 0 : (at - head) * 5 * 900;
+    if (headLag > LAG) fails.push(`the tamper's heading is readable from p ${head.toFixed(4)}, ${headLag.toFixed(0)} px of scroll before entry 3 turns at p ${at.toFixed(4)}, over the ${LAG} px allowed: the heading stands whole over faint lines and a face that still reads HELD`);
+    console.log(`words: the tamper's heading is readable ${headLag.toFixed(1)} px before the turn`);
     console.log(`words: the tamper's body comes in from p ${from?.toFixed(4)}, is readable from p ${readable?.toFixed(4)} (${lag.toFixed(1)} px before the turn) and stands at ${(shown * 100).toFixed(0)} percent when entry 3 turns at p ${at?.toFixed(4)}`);
   }
   console.log(`words: the longest stretch between beats ${longest.toFixed(0)} px of scroll; the chain breaks at p ${flip?.toFixed(4)} with the tamper's words at ${whole === null ? 'n/a' : `${(whole * 100).toFixed(0)} percent`}`);
@@ -303,6 +311,24 @@ for (const [layout, H] of [['wide', 900], ['narrow', 844]]) {
     from = null;
   }
   console.log(`${layout}: the longest handoff under half strength runs ${longest.toFixed(0)} px of scroll (${at})`);
+}
+// The chapters at rest. From round 32 no diagram's dashed ring comes back to the same look 4 s later, so two looks at a
+// resting chapter find every ring turned (review 21, finding 5: on a 6 s turn the r 20 ring moved 6.98 dash periods in
+// 4 s and read as still). Each ring must sit at least RING_OFF of a dash period from a whole number.
+const RING_OFF = 0.2;
+{
+  const spin = css.match(/\.diagram \.ring \{ animation: ring (\d+(?:\.\d+)?)s linear infinite; \}/);
+  const dash = css.match(/\.diagram \.ring \{[^}]*stroke-dasharray: (\d+(?:\.\d+)?) (\d+(?:\.\d+)?);/);
+  const radii = [...html.matchAll(/<circle class="ring"[^>]* r="(\d+(?:\.\d+)?)"/g)].map((m) => +m[1]);
+  if (!spin || !dash || !radii.length) fails.push('css/site.css or index.html: the diagram rings, their turn or their dash could not be read');
+  else {
+    const period = +dash[1] + +dash[2], turns = 4 / +spin[1];
+    for (const r of radii) {
+      const n = (2 * Math.PI * r / period) * turns % 1, off = Math.min(n, 1 - n);
+      if (off < RING_OFF) fails.push(`the r ${r} ring turns to within ${off.toFixed(2)} of a dash period of its own look every 4 s on a ${spin[1]} s turn, so a chapter at rest reads still`);
+    }
+    console.log(`rest: ${radii.length} rings on a ${spin[1]} s turn, the nearest ${Math.min(...radii.map((r) => { const n = (2 * Math.PI * r / period) * turns % 1; return Math.min(n, 1 - n); })).toFixed(2)} of a dash period from repeating in 4 s`);
+  }
 }
 
 // The deal. From round 25 (review 14, finding 5) the chain fills its frame as it forms. From p 0.47, when seal 1 leaves
