@@ -30,5 +30,12 @@ const ramp = scene.match(/float turned = smoothstep\(\$\{(\w+)\[0\]/);
 const band = ramp && scene.match(new RegExp(`const ${ramp[1]} = \\[([\\d.]+), ([\\d.]+)\\]`));
 if (!(edge > 0)) fails.push('src/seal/scene.js: no HUB_EDGE, so the hub has no edge to keep its one finish inside');
 else if (band && +band[1] < edge) fails.push(`src/seal/scene.js: the hub's grain ramps from radius ${band[1]} to ${band[2]}, inside the inner groove at ${edge}, which lights a ring round the hub`);
+// From round 36 the grain's pole is a rounded tip: within AXIS_CORE of the axis the stretch fades and the roughness widens
+// to the stretched lobe's (review 24 and 25, finding 2: the wedges pinched to a point behind the numeral 1). Measured on
+// the close-up in build/instruments/r36/axis, 0.06 still meets in a point and 0.16 dulls the centre, so the core is held
+// between 0.08 and 0.14 and the shader must use it.
+const core = +(scene.match(/const AXIS_CORE = ([\d.]+);/)?.[1] ?? NaN);
+if (!(core >= 0.08 && core <= 0.14)) fails.push(`src/seal/scene.js: AXIS_CORE is ${core}, outside 0.08 to 0.14, so the turned highlight ${core < 0.08 || !(core > 0) ? 'pinches to a point at the axis' : 'dulls the centre'}`);
+else if (!/float keep = r2 \/ \(r2 \+ \$\{\(AXIS_CORE \*\* 2\)/.test(scene)) fails.push('src/seal/scene.js: AXIS_CORE is set and the shader never fades the stretch by it');
 if (fails.length) { for (const x of fails) console.error('FAIL', x); process.exit(1); }
-console.log(`PASS ${files.length} seal files: one lossless texture each, and the turned steel reads its roughness from it; the hub keeps one finish inside radius ${edge}`);
+console.log(`PASS ${files.length} seal files: one lossless texture each, and the turned steel reads its roughness from it; the hub keeps one finish inside radius ${edge}, and the grain's pole a rounded tip of radius ${core}`);

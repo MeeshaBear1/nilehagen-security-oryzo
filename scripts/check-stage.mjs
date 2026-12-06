@@ -85,6 +85,9 @@ for (const narrow of [false, true]) {
     }
   }
 }
+// From round 36 the stage draws at the screen's own density up to 3 device pixels per CSS pixel. The shelf's cap of 2 made
+// every 3x phone a 2x picture stretched by half, which stepped the texels along the cuts and grooves (review 25, finding 3).
+if (!(manifest.pixelRatio >= 3)) fails.push(`pixelRatio is ${manifest.pixelRatio ?? 'unset (2)'}, so a 3x screen shows the seal drawn at 2x and stretched`);
 if (fails.length) { for (const f of [...new Set(fails)].slice(0, 24)) console.error('FAIL', f); process.exit(1); }
 console.log(`PASS ${smooth.length} smooth timelines hit their keys, hold, never pass a key and carry their speed across every key`);
 console.log('PASS the chain: no two seals meet at any step of 0.0005, and each formed row keeps one height through the tamper');

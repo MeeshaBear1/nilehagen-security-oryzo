@@ -87,6 +87,13 @@ const TURN = { 'face steel': 0.45, 'turned steel': 0.7 }; // the face from round
 // HUB_EDGE is now only where the hub ends, for the hub mask (window.__fathom.cutMask = 'hub') and check-fit's copper.
 // scripts/check-maps.mjs fails a ramp inside HUB_EDGE.
 const HUB_EDGE = 0.606;
+// Review 24 and 25 (finding 2) read the turned highlight's two wedges pinching to a point at the axis behind the numeral
+// 1. On a lathe the tool's nose and the groove's own curvature scatter the grain's direction more and more toward the
+// centre, so the stretch gives way to a round lobe of the same width there. From round 36, within AXIS_CORE of the axis
+// the stretch fades and the roughness rises to the stretched lobe's width (the shader below). Measured on the close-up,
+// the desk and the phone's turn against 0.06 and 0.16 (build/instruments/r36/axis): at 0.06 the wedges still meet in a
+// point beside the numeral's stem, at 0.16 the centre dulls, and at 0.1 they meet in a rounded tip behind the stem.
+const AXIS_CORE = 0.1;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -179,6 +186,14 @@ void main() {`)
       material.anisotropyT = around / n;
       material.anisotropyB = cross(normal, material.anisotropyT);
     }
+    // The pole of the grain: within r0 = AXIS_CORE of the axis the stretch fades as r^2 / (r^2 + r0^2) and the round
+    // lobe widens by the same share to the stretched one's width, so the light the stretch carried stays and the two
+    // wedges of the turned highlight meet in a rounded tip.
+    float r2 = dot(outward, outward);
+    float keep = r2 / (r2 + ${(AXIS_CORE ** 2).toFixed(4)});
+    material.roughness = mix(sqrt(material.alphaT), material.roughness, keep);
+    material.anisotropy *= keep;
+    material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
   }
 #endif`)
       // In the window's shadow only the room's own light reaches the steel: the sun is gone, and what the polish

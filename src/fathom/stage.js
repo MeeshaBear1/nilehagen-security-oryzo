@@ -17,6 +17,7 @@
 //   slots[].after    the slot loads once progress first passes this value, so the first view stays light.
 //   up, tone, exposure, shadows, shadowType ('pcf' honours shadow.radius; the default soft map ignores it).
 //   ambient          { sky, ground, intensity }: a hemisphere light; mood 'ambient' scales it on the timeline.
+//   pixelRatio       the most device pixels per CSS pixel the canvas draws, 2 when unset (the shelf's cap).
 //   idle             true: once the scene is live the stage draws every frame while it is near, not only on scroll, so
 //                    frame(ctx) can move a light on its own clock (ctx.t, in seconds). window.__fathom.hold, set to a
 //                    number, stands that clock still at that many seconds, for a capture that compares two passes.
@@ -119,7 +120,7 @@ export async function mountStage(root, opts = {}) {
   const size = () => {
     if (!renderer) return;
     const r = canvas.getBoundingClientRect();
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, manifest.pixelRatio ?? 2));
     renderer.setSize(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), false);
     camera.aspect = r.width / Math.max(1, r.height);
     camera.updateProjectionMatrix();

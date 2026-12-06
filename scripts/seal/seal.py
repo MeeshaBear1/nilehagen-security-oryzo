@@ -453,7 +453,9 @@ def wear_field(size, seed, strips=()):
     sc = np.zeros((size, size))
     for _ in range(204):                          # as many as round 24 drew at 1024, so the face keeps its look
         x, y, a = rng.random() * size, rng.random() * size, rng.random() * 2 * math.pi
-        L = size * (0.02 + rng.random() * rng.random() * 0.18); bend = (rng.random() - 0.5) * L * 0.3
+        # From round 36 a scratch bows by up to a fifth of its length, as a part dragged across another curves its mark;
+        # round 35's tenth read as straight segments at 3x (review 25, finding 3).
+        L = size * (0.02 + rng.random() * rng.random() * 0.18); bend = (rng.random() - 0.5) * L * 0.8
         x2, y2 = x + math.cos(a) * L, y + math.sin(a) * L
         mx, my = (x + x2) / 2 - math.sin(a) * bend, (y + y2) / 2 + math.cos(a) * bend
         s = np.linspace(0, 1, int(L * 3) + 2)
