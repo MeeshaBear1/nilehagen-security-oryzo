@@ -106,7 +106,7 @@ def profiles():
 def ring_xy(r, k, n=SEG): return (r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n))
 
 
-def lathe(name, prof, uv=None, closed=False):
+def lathe(name, prof, uv=None, closed=False, seg=SEG):
     """A surface of revolution. Each quad runs (k, k+1) round and (i, i+1) along the profile, which faces it outward for a
     profile read bottom to top on the outside. With uv, every quad's texels are one strip laid along the profile's
     length: even segments at the strip's bottom edge and odd ones at its top, so each vertex keeps one UV."""
@@ -114,16 +114,16 @@ def lathe(name, prof, uv=None, closed=False):
     lay = bm.loops.layers.uv.new('UVMap')
     rings = []
     for r, h in prof:
-        if r < 1e-9: rings.append([bm.verts.new((0, 0, h))] * SEG)
-        else: rings.append([bm.verts.new((*ring_xy(r, k), h)) for k in range(SEG)])
+        if r < 1e-9: rings.append([bm.verts.new((0, 0, h))] * seg)
+        else: rings.append([bm.verts.new((*ring_xy(r, k, seg), h)) for k in range(seg)])
     s = [0.0]
     for i in range(1, len(prof)): s.append(s[-1] + math.dist(prof[i], prof[i - 1]))
     n = len(prof) if closed else len(prof) - 1
     for i in range(n):
         i1 = (i + 1) % len(prof)
         a, b = rings[i], rings[i1]
-        for k in range(SEG):
-            k1 = (k + 1) % SEG
+        for k in range(seg):
+            k1 = (k + 1) % seg
             quad = [(a[k], i, k % 2), (a[k1], i, k1 % 2), (b[k1], i1, k1 % 2), (b[k], i1, k % 2)]
             seen, vs = set(), []
             for q in quad:
@@ -302,28 +302,35 @@ def line(bm, text, y, fs, weight, res, spacing=0.0):
     place(bm, text_mesh(text, fs, weight, res, spacing, 'TOP_BASELINE'), Matrix.Translation((0, y, zc)))
 
 
-def vgroove(bm, r, w):
-    """A turned V groove, w wide at the face and w/2 deep: its cutter is a ring of triangular section."""
+def vgroove(bm, r, w, seg=SEG):
+    """A turned V groove, w wide at the face and w/2 deep: its cutter is a ring of triangular section, seg segments round."""
     d, s = w / 2, LIFT
-    me = lathe('groove', [(r, T - d), (r + w / 2 + s, T + s), (r - w / 2 - s, T + s)], closed=True)
+    me = lathe('groove', [(r, T - d), (r + w / 2 + s, T + s), (r - w / 2 - s, T + s)], closed=True, seg=seg)
     bm.from_mesh(me); bpy.data.meshes.remove(me)
 
 
 def cutter(entry, decision, detail):
     """Everything struck into one face, as one mesh: faceSVG's layout in build-seal.mjs, unchanged."""
     bm = bmesh.new()
-    rr = 6 if detail else 3                         # curve steps per glyph segment on the rings
+    # Curve steps per segment of a glyph's outline. Cascadia draws a zero in four quarter curves, so at 6 steps each of its
+    # corners turned 15 degrees and the ring of zeros read as octagons at 3x (review 27, finding 3); the first screen's seal
+    # (detail) now turns 9 degrees a corner on the rings and the rule's name, about 4 on the hub's larger lines, and its
+    # grooves are cut in twice as many segments. The ceiling is the scene's load budget (under 5 MiB, build/BRIEF.md):
+    # 16 steps on the rings made seal.glb 2.09 MB, past it (build/instruments/r38/glb-sizes.txt). The chain's seals stand
+    # a fifth as large, fade their fine engraving into the face (src/seal/scene.js, FINE_LOD) and keep the coarse steps.
+    rr = 10 if detail else 3
+    gs = SEG * 2 if detail else SEG
     ring(bm, entry['hash'], 0.865, 0.074, 500, 14, 332, rr)
     ring(bm, 'SHA-256', 0.865, 0.05, 600, -10, 20, rr)
-    vgroove(bm, 0.792, 0.012)
+    vgroove(bm, 0.792, 0.012, gs)
     ring(bm, entry['prev'], 0.70, 0.062, 500, 12, 336, rr)
     ring(bm, 'PREV', 0.70, 0.05, 600, -8, 16, rr)
-    vgroove(bm, 0.608, 0.008)
-    line(bm, 'ENTRY', 0.33, 0.085, 600, 6 if detail else 4, 0.03)
-    line(bm, str(entry['seq']), -0.155, 0.5, 700, 12 if detail else 6)
-    line(bm, WORD[decision], -0.36, 0.09, 600, 6 if detail else 4, 0.025)
+    vgroove(bm, 0.608, 0.008, gs)
+    line(bm, 'ENTRY', 0.33, 0.085, 600, 12 if detail else 4, 0.03)
+    line(bm, str(entry['seq']), -0.155, 0.5, 700, 24 if detail else 6)
+    line(bm, WORD[decision], -0.36, 0.09, 600, 12 if detail else 4, 0.025)
     # The rule's name as large as the longest (money-waits-for-a-person) allows inside the inner groove (review 14, finding 3).
-    line(bm, entry['rule'], -0.45, 0.052, 400, 5 if detail else 4)
+    line(bm, entry['rule'], -0.45, 0.052, 400, 10 if detail else 4)
     me = bpy.data.meshes.new('cutter')
     bm.to_mesh(me); bm.free()
     return me

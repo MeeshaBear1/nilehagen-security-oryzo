@@ -4,7 +4,7 @@
 // one height through the tamper (review 3 saw seal 2 slice through seal 1 as it slid out, and seal 4 sit 20 px high).
 // Run by npm run check; node scripts/check-stage.mjs <other manifest> checks a fixture.
 import { readFileSync } from 'node:fs';
-import { trackAt, cameraAt, pick } from '../src/fathom/stage.js';
+import { trackAt, cameraAt, pick, moodAt } from '../src/fathom/stage.js';
 
 const manifest = JSON.parse(readFileSync(process.argv[2] ?? new URL('../media/seal/stage.json', import.meta.url)));
 const fails = [];
@@ -88,6 +88,17 @@ for (const narrow of [false, true]) {
 // From round 36 the stage draws at the screen's own density up to 3 device pixels per CSS pixel. The shelf's cap of 2 made
 // every 3x phone a 2x picture stretched by half, which stepped the texels along the cuts and grooves (review 25, finding 3).
 if (!(manifest.pixelRatio >= 3)) fails.push(`pixelRatio is ${manifest.pixelRatio ?? 'unset (2)'}, so a 3x screen shows the seal drawn at 2x and stretched`);
+// From round 38 the stage fades the fine engraving (mood.fine, read by src/seal/scene.js): none of it while the first
+// screen's or the turn's beat is on screen (mood.hero or mood.b1 above 0), all of it wherever the chain is captioned
+// (mood.labels above 0). Round 37 faded by pixel size alone, and the desk's chain stands too near the first screen's
+// size for any size to tell them apart (build/instruments/r38/span.txt; review 27, finding 3).
+if (!manifest.mood.fine) fails.push('mood.fine is unset, so the fine engraving on the chain fades only by pixel size and stays as dark ticks');
+else for (let q = 0; q <= 1.00001; q += 0.001) {
+  const m = moodAt(manifest.mood, q);
+  if ((m.hero > 0 || m.b1 > 0) && m.fine !== 0) { fails.push(`mood.fine is ${m.fine.toFixed(3)} at p ${q.toFixed(3)}, while the first screen or the turn is on screen`); break; }
+  if (m.labels > 0 && m.fine < 1) { fails.push(`mood.fine is ${m.fine.toFixed(3)} at p ${q.toFixed(3)}, while the chain is captioned`); break; }
+}
 if (fails.length) { for (const f of [...new Set(fails)].slice(0, 24)) console.error('FAIL', f); process.exit(1); }
 console.log(`PASS ${smooth.length} smooth timelines hit their keys, hold, never pass a key and carry their speed across every key`);
 console.log('PASS the chain: no two seals meet at any step of 0.0005, and each formed row keeps one height through the tamper');
+console.log('PASS mood.fine: none of the fine engraving fades on the first screen or through the turn, and all of it on the captioned chain');

@@ -331,8 +331,12 @@ for (const layout of ['wide', 'narrow']) {
 }
 // The handoffs. From round 31 no stretch of the stage before the sheet stands with its strongest words (the hero's lines,
 // or any beat's) under half strength for more than TROUGH px of scroll: review 20 (finding 4) read 90 to 110 px of empty
-// or faint copy at each handoff of round 30, whose beats ran out and in over 0.02 of progress each.
-const TROUGH = 30;
+// or faint copy at each handoff of round 30, whose beats ran out and in over 0.02 of progress each. From round 38 each
+// beat leaves and the next arrives over 0.0015 of progress (about 7 px of scroll), the next starting a pixel before the
+// last has gone, so no stop inside a handoff holds a ghost of either line or an empty stage for more than one step of a
+// slow scroll (review 27, finding 6: round 37 ran 27 px under half strength at each handoff, read as ghost copy and
+// troughs). Neither a crossfade (two headlines over each other, review 13) nor a trough.
+const TROUGH = 10;
 for (const [layout, H] of [['wide', 900], ['narrow', 844]]) {
   let from = null, longest = 0, at = '';
   for (let p = 0; p <= 0.8001; p += 0.0005) {

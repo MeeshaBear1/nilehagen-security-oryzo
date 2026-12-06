@@ -36,7 +36,7 @@ const CLOUD_GLSL = `uniform float cloud;
 uniform float cloudRoom;
 `;
 let envBase = null;
-let mat, room, three3 = null, steel3 = [], dim4 = [], heat, glow, ground, U = null, M = null, labelAt = null;
+let mat, room, three3 = null, steel3 = [], temper3 = [], dim4 = [], heat, glow, ground, U = null, M = null, labelAt = null;
 // Entry 3's temper, per material: only its steel takes one, so every other seal's reads 0.
 const NO_TEMPER = { value: 0 };
 // How far, in progress, a seal's label takes to arrive once its seal stands in place (manifest labelsAt).
@@ -57,6 +57,8 @@ const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), 
 // body were faced and turned on a lathe, so their tool marks run round the axis; the knurl was cut across it, and the
 // engraving was burned into the face by a laser, so neither carries the lathe's grain and both keep a round highlight.
 const TURN = { 'face steel': 0.45, 'turned steel': 0.7 }; // the face from round 27 a step milder, so its lobes sit nearer the hub's sheen
+// From round 38 the cut takes the face's grain as far as it has faded into the face (FINE_LOD below), and none elsewhere.
+TURN['cut steel'] = TURN['face steel'];
 // From round 25 the lathe's grain runs only on the two rings of hash outside the inner groove (radius 0.608) and stops at
 // the groove, so the turned highlight's cones end at a cut line instead of fading through ENTRY in a dark band (review 14,
 // finding 3), and the grain's pole, where a turned highlight pinches to a point, never falls inside the numeral (review 9,
@@ -96,13 +98,25 @@ const HUB_EDGE = 0.606;
 const AXIS_CORE = 0.1;
 
 // The fine engraving (both hash rings with SHA-256 and PREV, from radius FINE_R out, and the rule's name below the
-// verdict, past FINE_Z on the face) is set 0.05 to 0.074 of the radius tall. Where one CSS pixel spans more of the face
-// than FINE_LOD[0] (the square root of its area, in seal units) those letters stand under 8 px and break into dark
-// ticks, as on the chain (review 26, finding 3), so the oxide there fades toward the steel's own tone, by up to
-// FINE_MAX at FINE_LOD[1], where they stand 4 px tall: what the eye averages over cut and steel, with the captions
-// carrying the words. Measured in CSS pixels, so a 3x phone fades what a person cannot read, not what the GPU cannot
-// draw. letters.mjs reads a faded stroke as steel. Seal units are the glTF's: the face lies in x and z, Blender's -y is z.
-const FINE_R = 0.62, FINE_Z = 0.415, FINE_LOD = [0.009, 0.018], FINE_MAX = 0.75;
+// verdict, past FINE_Z on the face) is set 0.05 to 0.074 of the radius tall. Too small to read, it breaks into dark
+// ticks, as on the chain (review 26, finding 3), so there the whole cut fades into the face: colour, metal, roughness
+// and grain to the face steel's own, the occlusion out of the recess, and the walls' normals bent to the face's, so
+// nothing of the letters is left and the two grooves (FINE_GROOVE, kept out of the fade) read as plain lathe rings, with
+// the captions carrying the words. Two things fade it, whichever is more (FINE_MAX of it at most):
+//   - the stage, through mood.fine in media/seal/stage.json: nothing on the first screen and through the turn, all of
+//     it once the camera has drawn back for the chain. Round 37 faded by pixel size alone, and the desk's chain stands
+//     within a fifth of the first screen's size (build/instruments/r38/span.txt), so no size could fade one and keep the
+//     other (review 27, finding 3);
+//   - the pixel, where one CSS pixel spans more than FINE_LOD[0] of the face along the footprint's long axis, wholly by
+//     FINE_LOD[1]. In CSS pixels, so a 3x phone fades what a person cannot read, not what the GPU cannot draw. Every first
+//     screen and turn measured stays under 0.01 (the phone's turn at its 95th percentile, span.txt), so only a seal
+//     smaller than any of them fades by size alone.
+// Round 38 also tried a fade by slant for the turn's far rim at 1x (review 27, finding 3), where the footprint runs half
+// as long again one way as the other. It faded the desk's left rim to solid grey letters, and on a phone at 1x its edge
+// left letters within 0.4 L* of their steel (build/instruments/r38/letters-slant.log), so the rim keeps its cut.
+// letters.mjs reads a stroke faded past half as steel. Seal units are the glTF's: the face lies in x and z, Blender's -y
+// is z.
+const FINE_R = 0.62, FINE_Z = 0.415, FINE_HUB = 0.598, FINE_GROOVE = [0.76, 0.81], FINE_LOD = [0.0135, 0.02], FINE_MAX = 1;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -139,9 +153,11 @@ function patch(THREE, m) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.uniforms.temper = m.userData.temper ?? NO_TEMPER;
-    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vShadeWorld;\nvarying vec3 vTurnAxis;\nvarying vec3 vTurnCentre;\nvarying vec3 vSealLocal;\nvoid main() {')
+    sh.uniforms.fadeTone = m.userData.fadeTone ?? { value: new THREE.Color(0.56, 0.565, 0.575) };
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vShadeWorld;\nvarying vec3 vTurnAxis;\nvarying vec3 vTurnCentre;\nvarying vec3 vSealLocal;\nvarying vec3 vCamLocal;\nvoid main() {')
       .replace('#include <project_vertex>', `#include <project_vertex>
 vSealLocal = transformed;
+vCamLocal = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
 vShadeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vTurnAxis = normalize(mat3(modelViewMatrix) * vec3(0.0, 1.0, 0.0));
 vTurnCentre = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;`);
@@ -153,7 +169,11 @@ uniform float matBounce;
 uniform vec3 matTint;
 uniform float cutMask;
 uniform float sealDpr;
+uniform float fineMood;
+uniform vec3 fadeTone;
 float fineLod = 0.0;
+float fineRegion = 0.0;
+vec2 sealSpan = vec2(0.0);
 uniform float temper;
 uniform vec3 temperCore;
 uniform vec3 temperEdge;
@@ -161,6 +181,7 @@ varying vec3 vShadeWorld;
 varying vec3 vTurnAxis;
 varying vec3 vTurnCentre;
 varying vec3 vSealLocal;
+varying vec3 vCamLocal;
 // 0 in the sun, 1 in the window's shadow, for this point traced back to the mat along the sun's direction.
 float plateShade() {
   vec2 g = vShadeWorld.xz - shadeSun.xz * ((vShadeWorld.y - shadeY) / max(shadeSun.y, 0.05));
@@ -185,12 +206,14 @@ void main() {`)
     // p 0.70 to 0.711, after the caption read BROKEN). scripts/check-fit.mjs reads these numbers.
     float front = mix(0.95, 1.06, clamp(temper * 2.0 - 1.0, 0.0, 1.0));
     vec3 oxide = mix(temperCore, temperEdge, smoothstep(0.2 * front, 0.8 * front, ring));
-    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, smoothstep(0.4929, 0.5, temper) * (1.0 - 0.85 * smoothstep(front - 0.32, front, ring)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, smoothstep(0.4929, 0.5, temper) * (1.0 - 0.85 * smoothstep(front - 0.32, front, ring))${fill ? ' * fineLod' : ''});
   }
 #include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
   {
-    vec3 outward = -vViewPosition - vTurnCentre;
+${fill ? `    material.anisotropy *= fineLod;
+    material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
+` : ''}    vec3 outward = -vViewPosition - vTurnCentre;
     outward -= vTurnAxis * dot(outward, vTurnAxis);
     vec3 around = cross(vTurnAxis, outward);
     around -= normal * dot(around, normal);
@@ -209,22 +232,39 @@ void main() {`)
     material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
   }
 #endif`)
-      // The fine engraving fades toward the steel where its strokes fall under a pixel (FINE_LOD above).
+      // The fine engraving fades into the face by the stage and by the pixel (FINE_LOD above). The span is worked out for
+      // every material, outside any branch, so its derivatives hold; sealSpan is the square root of the area one CSS
+      // pixel covers on the face and the long axis of that footprint, in seal units. It is read on the face's own plane,
+      // where the pixel's ray meets it, so a letter's walls and floor fade as one: read on the walls themselves, a wall
+      // seen edge-on spans less than the floor beside it and stayed dark round a faded floor, a hollow letter.
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-${fill ? `  {
+  {
+    vec3 ray = vSealLocal - vCamLocal;
+    float plane = vSealLocal.y > 0.15 ? ${T.toFixed(3)} : 0.0;
+    vec3 onFace = vCamLocal + ray * ((plane - vCamLocal.y) / (abs(ray.y) > 1e-6 ? ray.y : 1e-6));
+    vec3 sdx = dFdx(onFace), sdy = dFdy(onFace);
+    float sxx = dot(sdx, sdx), syy = dot(sdy, sdy), sxy = dot(sdx, sdy);
+    float det = max(sxx * syy - sxy * sxy, 0.0), tr = sxx + syy;
+    sealSpan = vec2(sqrt(sqrt(det)), sqrt(0.5 * (tr + sqrt(max(tr * tr - 4.0 * det, 0.0))))) * sealDpr;
     float rr = length(vSealLocal.xz);
-    float fine = max(step(${FINE_R.toFixed(3)}, rr), step(${FINE_Z.toFixed(3)}, vSealLocal.z) * step(rr, ${HUB_EDGE.toFixed(3)}));
-    float px = sqrt(length(cross(dFdx(vSealLocal), dFdy(vSealLocal)))) * sealDpr;
-    float lod = fine * ${FINE_MAX.toFixed(2)} * smoothstep(${FINE_LOD[0].toFixed(4)}, ${FINE_LOD[1].toFixed(4)}, px);
-    fineLod = lod;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.565, 0.575), lod);
-    metalnessFactor = mix(metalnessFactor, 1.0, lod);
-    roughnessFactor = mix(roughnessFactor, 0.35, lod);
+    fineRegion = max(step(${FINE_R.toFixed(3)}, rr) * (1.0 - step(${FINE_GROOVE[0].toFixed(3)}, rr) * step(rr, ${FINE_GROOVE[1].toFixed(3)})),
+      step(${FINE_Z.toFixed(3)}, vSealLocal.z) * step(rr, ${FINE_HUB.toFixed(3)}));
+    fineLod = fineRegion * ${FINE_MAX.toFixed(2)} * max(fineMood, smoothstep(${FINE_LOD[0].toFixed(4)}, ${FINE_LOD[1].toFixed(4)}, sealSpan.y));
+  }
+${fill ? `  {
+    // The face steel reads its roughness from G and its metal from B of the file's one texture, which the cut also
+    // carries, as its occlusion in R.
+    vec3 faceMap = texture2D(aoMap, vAoMapUv).rgb;
+    diffuseColor.rgb = mix(diffuseColor.rgb, fadeTone, fineLod);
+    metalnessFactor = mix(metalnessFactor, faceMap.b, fineLod);
+    roughnessFactor = mix(roughnessFactor, faceMap.g, fineLod);
   }` : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${fill ? '  normal = normalize(mix(normal, vTurnAxis, fineLod));' : ''}`)
       // In the window's shadow only the room's own light reaches the steel: the sun is gone, and what the polish
       // reflects is the dim side of the room. While the desk light is on, what the steel reflects below the horizon is
       // the green mat; the tint goes with the light and with the lift, so nothing green is left in the dark room.
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      .replace('#include <aomap_fragment>', `${fill ? THREE.ShaderChunk.aomap_fragment.split('aoMapIntensity').join('(aoMapIntensity * (1.0 - fineLod))') : '#include <aomap_fragment>'}
   {
     float s = plateShade();
     reflectedLight.directDiffuse *= 1.0 - 0.94 * s;
@@ -234,9 +274,10 @@ ${fill ? `  {
     vec3 rw = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
     reflectedLight.indirectSpecular *= mix(vec3(1.0), matTint, matBounce * smoothstep(0.1, -0.5, rw.y));
   }`)
-      .replace('#include <opaque_fragment>', `${fill ? '' : `{
+      .replace('#include <opaque_fragment>', `{
     // The light a matte surface here would take: the key by its angle and the window's shadow, the room and the
-    // hemisphere, under the baked occlusion. The turned steel scatters SCATTER of it.
+    // hemisphere, under the baked occlusion. The turned steel scatters SCATTER of it, and the cut as much as it has
+    // faded into the face.
     float occ = 1.0;
 #ifdef USE_AOMAP
     occ = ambientOcclusion;
@@ -245,8 +286,8 @@ ${fill ? `  {
 #if NUM_DIR_LIGHTS > 0
     keyE = directionalLights[0].color * max(dot(geometryNormal, directionalLights[0].direction), 0.0) * (1.0 - 0.94 * plateShade());
 #endif
-    outgoingLight += ${SCATTER.toFixed(3)} * diffuseColor.rgb * RECIPROCAL_PI * ((irradiance + iblIrradiance) * occ + keyE * mix(1.0, occ, 0.5));
-  }`}
+    outgoingLight += ${fill ? 'fineLod * ' : ''}${SCATTER.toFixed(3)} * diffuseColor.rgb * RECIPROCAL_PI * ((irradiance + iblIrradiance) * occ + keyE * mix(1.0, occ, 0.5));
+  }
   // The letter check (build/review/letters.mjs) paints the cut red and the steel blue to find them on screen; blue, so
   // the green mat is never read as steel. The hub check (build/review/hub.mjs, cutMask 2) also paints the face's hub
   // magenta and its rings cyan, so the hub's lightness can be read against the rings round it.
@@ -255,9 +296,13 @@ ${fill ? `  {
     r -= vTurnAxis * dot(r, vTurnAxis);
     outgoingLight = ${fill ? `fineLod > ${(FINE_MAX / 2).toFixed(3)} ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)` : m.name === 'face steel' ? `cutMask > 1.5 ? (length(r) < ${HUB_EDGE.toFixed(3)} ? vec3(1.0, 0.0, 1.0) : vec3(0.0, 1.0, 1.0)) : vec3(0.0, 0.0, 1.0)` : 'vec3(0.0, 0.0, 1.0)'};
   }
-#include <opaque_fragment>`);
+#include <opaque_fragment>`)
+      // build/review/span.mjs (cutMask 3) reads the span off the screen: on the face's fine region R and G carry the
+      // footprint's area and long-axis spans over 0.04 and B is full; everything else is black.
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  if (cutMask > 2.5) gl_FragColor = ${fill || m.name === 'face steel' ? 'fineRegion > 0.5 ? vec4(min(sealSpan / 0.04, vec2(0.98)), 1.0, 1.0) : ' : ''}vec4(0.0, 0.0, 0.0, 1.0);`);
   };
-  m.customProgramCacheKey = () => (fill ? 'seal-steel-oxide-6' : m.name === 'face steel' ? 'seal-face-scatter-1' : 'seal-steel-scatter-3'); // the face's hub mask makes its program its own
+  m.customProgramCacheKey = () => (fill ? 'seal-steel-oxide-7' : m.name === 'face steel' ? 'seal-face-scatter-2' : 'seal-steel-scatter-4'); // the face's hub mask makes its program its own
   m.needsUpdate = true;
 }
 
@@ -267,7 +312,7 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
     U = {
       shadeK: { value: 1 }, shadeLine: { value: new THREE.Vector4(SHADE.nx, SHADE.nz, SHADE.c, SHADE.pen) },
       shadeSun: { value: new THREE.Vector3(0, 1, 0) }, shadeY: { value: 0 },
-      matBounce: { value: 1 }, cutMask: { value: 0 }, sealDpr: { value: 1 }, matTint: { value: new THREE.Vector3(...BOUNCE) },
+      matBounce: { value: 1 }, cutMask: { value: 0 }, sealDpr: { value: 1 }, fineMood: { value: 0 }, matTint: { value: new THREE.Vector3(...BOUNCE) },
       temperCore: { value: new THREE.Vector3() }, temperEdge: { value: new THREE.Vector3() },
     };
     const k = manifest.key, d = new THREE.Vector3(...k.pos).sub(new THREE.Vector3(...k.target)).normalize();
@@ -296,7 +341,9 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
       g.traverse((m) => {
         if (!m.isMesh) return;
         m.material = m.material.clone();
-        if (!FILL[m.material.name]) { m.material.userData.temper = { value: 0 }; steel3.push([m.material, m.material.color.clone()]); }
+        m.material.userData.temper = { value: 0 };
+        if (FILL[m.material.name]) temper3.push(m.material.userData.temper);
+        else steel3.push([m.material, m.material.color.clone()]);
       });
       three3 = { face: g.getObjectByName('seal-3-face'), rewritten: g.getObjectByName('seal-3-face-rewritten') };
       three3.rewritten.visible = false;
@@ -305,6 +352,10 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
       // Entry 4 is never reached once entry 3 breaks; it goes cold beside the break.
       g.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); dim4.push([m.material, m.material.color.clone()]); } });
     }
+    // The faded cut takes its own face's colour, by reference, so entry 4's cold face takes its cut with it.
+    let face = null;
+    g.traverse((m) => { if (m.isMesh && m.material.name === 'face steel') face ??= m.material; });
+    g.traverse((m) => { if (m.isMesh && FILL[m.material.name] && face) m.material.userData.fadeTone = { value: face.color }; });
     g.traverse((m) => {
       if (!m.isMesh || patched.has(m.material)) return;
       for (const t of ['roughnessMap', 'aoMap']) if (m.material[t]) m.material[t].anisotropy = maxAniso;
@@ -486,7 +537,8 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
   if (ground) scene.background.copy(ground).multiplyScalar(mood.room + (1 - mood.room) * g);
   U.shadeK.value = mood.gobo ?? 0;
   U.sealDpr.value = renderer.getPixelRatio();
-  U.cutMask.value = window.__fathom?.cutMask === 'hub' ? 2 : window.__fathom?.cutMask ? 1 : 0;
+  U.cutMask.value = window.__fathom?.cutMask === 'span' ? 3 : window.__fathom?.cutMask === 'hub' ? 2 : window.__fathom?.cutMask ? 1 : 0;
+  U.fineMood.value = mood.fine ?? 0;
   U.shadeY.value = y;
   const s1 = pivots[0];
   if (s1) {
@@ -500,6 +552,7 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
   if (three3) {
     three3.face.visible = t < 0.5;
     three3.rewritten.visible = t >= 0.5;
+    for (const u of temper3) u.value = t;
     for (const [m, c] of steel3) {
       m.color.copy(c);
       m.userData.temper.value = t;

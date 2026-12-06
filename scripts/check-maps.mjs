@@ -37,12 +37,19 @@ else if (band && +band[1] < edge) fails.push(`src/seal/scene.js: the hub's grain
 const core = +(scene.match(/const AXIS_CORE = ([\d.]+);/)?.[1] ?? NaN);
 if (!(core >= 0.08 && core <= 0.14)) fails.push(`src/seal/scene.js: AXIS_CORE is ${core}, outside 0.08 to 0.14, so the turned highlight ${core < 0.08 || !(core > 0) ? 'pinches to a point at the axis' : 'dulls the centre'}`);
 else if (!/float keep = r2 \/ \(r2 \+ \$\{\(AXIS_CORE \*\* 2\)/.test(scene)) fails.push('src/seal/scene.js: AXIS_CORE is set and the shader never fades the stretch by it');
-// From round 37 the fine engraving fades toward the steel where its strokes fall under a pixel: the hash rings broke into
-// dark ticks on the chain (review 26, finding 3). Measured per CSS pixel, the fade starts no lower than 0.008 of the
-// radius, so the first screen (about 0.0078) and the close-up (0.003) keep their cuts, and is whole by 0.02, where the
-// rings' letters stand under 4 px.
+// From round 37 the fine engraving fades where its strokes fall under a pixel: the hash rings broke into dark ticks on the
+// chain (review 26, finding 3). From round 38 it fades whole, colour and recess alike (review 27, finding 3: round 37's
+// fade stopped at 75% of the colour and kept the recess's occlusion and normals, which left ghost ticks): FINE_MAX is 1,
+// the stage's mood.fine drives it as well as the pixel, the occlusion fades out of the cut and its normals bend to the
+// face's. Measured per CSS pixel (build/instruments/r38/span.txt), every first screen and turn stays under 0.01 along the
+// footprint's long axis, so the size fade starts no lower than that and is whole by 0.02.
 const lod = scene.match(/FINE_LOD = \[([\d.]+), ([\d.]+)\]/), fineMax = +(scene.match(/FINE_MAX = ([\d.]+)/)?.[1] ?? NaN);
-if (!lod || +lod[1] < 0.008 || +lod[2] > 0.02 || +lod[1] >= +lod[2]) fails.push(`src/seal/scene.js: FINE_LOD is ${lod ? `${lod[1]} to ${lod[2]}` : 'unset'}, so the fine engraving ${lod ? 'fades on the close-up or stays whole on the chain' : 'breaks into dark ticks wherever a pixel spans its strokes'}`);
-else if (!(fineMax > 0 && fineMax < 1) || !/smoothstep\(\$\{FINE_LOD\[0\]/.test(scene)) fails.push('src/seal/scene.js: FINE_LOD is set and the oxide never fades by it, or fades all the way to bare steel');
+if (!lod || +lod[1] < 0.01 || +lod[2] > 0.02 || +lod[1] >= +lod[2]) fails.push(`src/seal/scene.js: FINE_LOD is ${lod ? `${lod[1]} to ${lod[2]}` : 'unset'}, so the fine engraving ${lod ? 'fades on a first screen or the turn, or stays whole on a seal too small to read' : 'breaks into dark ticks wherever a pixel spans its strokes'}`);
+{
+  if (fineMax !== 1) fails.push(`src/seal/scene.js: FINE_MAX is ${fineMax}, so the faded engraving keeps ${Math.round((1 - fineMax) * 100)}% of its oxide as ghost ticks`);
+  if (!/max\(fineMood, /.test(scene) || !/fineMood\.value = mood\.fine/.test(scene)) fails.push("src/seal/scene.js: the fade never reads the stage (mood.fine), so the desk's chain, too near the first screen's size, keeps its ticks");
+  if (!/aoMapIntensity \* \(1\.0 - fineLod\)/.test(scene)) fails.push('src/seal/scene.js: the faded cut keeps its recess occlusion, a dark ring round every faded letter');
+  if (!/normal = normalize\(mix\(normal, vTurnAxis, fineLod\)\)/.test(scene)) fails.push("src/seal/scene.js: the faded cut keeps its walls' normals, which catch the light as ticks");
+}
 if (fails.length) { for (const x of fails) console.error('FAIL', x); process.exit(1); }
-console.log(`PASS ${files.length} seal files: one lossless texture each, and the turned steel reads its roughness from it; the hub keeps one finish inside radius ${edge}, and the grain's pole a rounded tip of radius ${core}; the fine engraving fades from ${lod[1]} to ${lod[2]} of the radius a pixel`);
+console.log(`PASS ${files.length} seal files: one lossless texture each, and the turned steel reads its roughness from it; the hub keeps one finish inside radius ${edge}, and the grain's pole a rounded tip of radius ${core}; the fine engraving fades whole, by the stage and from ${lod[1]} to ${lod[2]} of the radius a pixel, occlusion and normals with it`);
