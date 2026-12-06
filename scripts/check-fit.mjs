@@ -153,7 +153,10 @@ const WORDLESS = 45, WHOLE = 0.95;
   // as the three that name the break, and none of them stands above READABLE for more than LAG px of scroll before entry 3
   // turns (review 19, finding 4: round 29's lines were whole from p 0.6935 while seal 3 still read HELD up to 0.70,
   // about 30 px, because the break sat in the slow tail of an eased curve).
-  const READABLE = 0.5, LAG = 8;
+  // From round 33 the words of the break and their heading turn in over the last few pixels of scroll before entry 3
+  // turns, so they arrive with the break: review 22 (finding 6) still caught round 32's heading and lines readable about
+  // 5 px ahead of the face, which a strip taken in motion stretches to some 20 px of copy over a face reading HELD.
+  const READABLE = 0.5, LAG = 3;
   const rule = css.match(/\.beat\[data-beat="tamper"\] \.beat-body p \{([^}]*)\}/g)?.join(' ') ?? '';
   const k = rule.match(/\(var\(--tamper, 0\) - (0?\.\d+)\) \* (\d+(?:\.\d+)?)/);
   if (!k || /transition/.test(rule)) fails.push(`css/site.css: the tamper's body lines are not tied to --tamper without a transition, so a fast scroll shows the words of the break over an unbroken face or BROKEN over a blank column`);

@@ -427,12 +427,13 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .stage.is-scroll:not(.is-still) .beat[data-beat="chain"] { --b: var(--b2); align-content: start; }
 .stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] { --b: var(--b3); align-content: start; translate: 0 calc((1 - var(--b, 0)) * 3svh); }
 /* The tamper's body follows the scroll into the break itself (--tamper), the line that says entry 3 now reads Allowed
-   with the three that name the break: from 0.47, whole at 0.5, the moment entry 3 turns and its caption reads BROKEN. A
+   with the three that name the break: from 0.4929, whole at 0.5, the moment entry 3 turns and its caption reads BROKEN. A
    0.4 s fade after the break left them blank under that caption (review 18, finding 4), and round 29's lines stood whole
    over a face still reading HELD (review 19, finding 4). The heading follows --b3, which from round 32 rises over the same
-   stretch of scroll as these lines, so neither stands whole before the other (review 21, finding 4). scripts/check-fit.mjs
-   reads the figures here and in media/seal/stage.json. */
-.stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] .beat-body p { opacity: clamp(0, (var(--tamper, 0) - .47) * 34, 1); }
+   stretch of scroll as these lines, so neither stands whole before the other (review 21, finding 4). From round 33 both
+   turn in over the last 2 px of scroll before entry 3 turns, so the words arrive with the break (review 22, finding 6).
+   scripts/check-fit.mjs reads the figures here and in media/seal/stage.json. */
+.stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] .beat-body p { opacity: clamp(0, (var(--tamper, 0) - .4929) * 140, 1); }
 .stage.is-scroll:not(.is-still) .seal-labels { display: block; position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0; list-style: none; pointer-events: none; opacity: var(--labels, 0); }
 .seal-labels li { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 2px; white-space: nowrap; font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .seal-labels .mono { font-family: var(--font-hash); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-2); }

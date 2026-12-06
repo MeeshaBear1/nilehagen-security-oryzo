@@ -20,5 +20,15 @@ for (const f of files) {
   const turned = (j.materials ?? []).find((m) => m.name === 'turned steel');
   if (!turned?.pbrMetallicRoughness?.metallicRoughnessTexture) fails.push(`${f}: the turned steel takes one roughness everywhere, with no texture for its fillets`);
 }
+// From round 33 the hub inside the inner groove is one finish: src/seal/scene.js may not ramp its grain between two
+// radii inside HUB_EDGE. Round 32's ramp (TURN_CORE, 0.56 to 0.606) lifted the anisotropy from HUB_GRAIN to full strength
+// in a band just inside the groove, which lit a white ring round a flat brown centre (review 22, finding 2).
+//   SCENE=<file> node scripts/check-maps.mjs   reads another shader source, so round 32's can be shown failing.
+const scene = readFileSync(process.env.SCENE ?? new URL('../src/seal/scene.js', import.meta.url), 'utf8');
+const edge = +(scene.match(/HUB_EDGE = ([\d.]+)/)?.[1] ?? NaN);
+const ramp = scene.match(/float turned = smoothstep\(\$\{(\w+)\[0\]/);
+const band = ramp && scene.match(new RegExp(`const ${ramp[1]} = \\[([\\d.]+), ([\\d.]+)\\]`));
+if (!(edge > 0)) fails.push('src/seal/scene.js: no HUB_EDGE, so the hub has no edge to keep its one finish inside');
+else if (band && +band[1] < edge) fails.push(`src/seal/scene.js: the hub's grain ramps from radius ${band[1]} to ${band[2]}, inside the inner groove at ${edge}, which lights a ring round the hub`);
 if (fails.length) { for (const x of fails) console.error('FAIL', x); process.exit(1); }
-console.log(`PASS ${files.length} seal files: one lossless texture each, and the turned steel reads its roughness from it`);
+console.log(`PASS ${files.length} seal files: one lossless texture each, and the turned steel reads its roughness from it; the hub keeps one finish inside radius ${edge}`);

@@ -57,13 +57,10 @@ const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), 
 // body were faced and turned on a lathe, so their tool marks run round the axis; the knurl was cut across it, and the
 // engraving was burned into the face by a laser, so neither carries the lathe's grain and both keep a round highlight.
 const TURN = { 'face steel': 0.45, 'turned steel': 0.7 }; // the face from round 27 a step milder, so its lobes sit nearer the hub's sheen
-// Inside this radius of the axis (from the first to the second number, in seal units) the grain fades to none. The
-// numeral reaches about 0.21 from the axis, so the face round it is lapped flat and the grain's pole, where a turned
-// highlight pinches to a point, never falls inside the numeral (review 9, finding 2). From round 25 the whole hub inside
-// the inner groove (radius 0.608) is lapped: the grain runs only on the two rings of hash outside it and stops at the
-// groove, so the turned highlight's cones end at a cut line instead of fading through ENTRY in a dark band (review 14,
-// finding 3).
-const TURN_CORE = [0.56, 0.606];
+// From round 25 the lathe's grain runs only on the two rings of hash outside the inner groove (radius 0.608) and stops at
+// the groove, so the turned highlight's cones end at a cut line instead of fading through ENTRY in a dark band (review 14,
+// finding 3), and the grain's pole, where a turned highlight pinches to a point, never falls inside the numeral (review 9,
+// finding 2).
 // From round 27 the hub keeps a fine share of the same lathe grain (HUB_GRAIN of the rings' stretch, faded in clear of the
 // numeral between two radii) and sits between the rings' polish and the bevels' satin (HUB_ROUGH): round 25's
 // lapped mirror glared beside the rings and round 26's satin read as putty in a steel ring (reviews 15 and 16, finding 3).
@@ -75,8 +72,12 @@ const TURN_CORE = [0.56, 0.606];
 // thins out toward the numeral with no edge anywhere on the face.
 // Review 20 read that taper as two blisters of glare at 12:00 and 6:00 round a duller centre (finding 2): a turned grain
 // on a flat disc always gathers its highlight into cones at the axis. From round 31 the hub inside the inner groove
-// (HUB_EDGE) is brushed straight along the face's own tangent at the rings' whole strength, the way a dial's centre is
-// finished inside a turned ring, so its highlight is one even band that crosses it as the seal turns.
+// (HUB_EDGE) is brushed straight along the face's own tangent at HUB_GRAIN of the rings' strength, the way a dial's centre
+// is finished inside a turned ring, so its highlight is one even band that crosses it as the seal turns.
+// Review 22 read a white ring just inside the groove round a flat brown centre (finding 2): round 31 kept round 25's ramp,
+// which lifted the hub's grain from HUB_GRAIN to full strength between radius 0.56 and the groove. From round 33 the
+// grain steps at the groove, where the cut hides the change, and the hub carries HUB_GRAIN out to its edge.
+// scripts/check-maps.mjs fails a ramp inside HUB_EDGE.
 const HUB_GRAIN = 0.6, HUB_EDGE = 0.606, HUB_ROUGH = 0;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
@@ -169,11 +170,10 @@ void main() {`)
       material.anisotropyT = around / n;
       material.anisotropyB = cross(normal, material.anisotropyT);
     }
-    // Near the centre the lathe's circles grow smaller than the highlight itself, so the grain stops stretching it: the
-    // turn fades out inside TURN_CORE of the axis, and its pole no longer pinches a bowtie into the numeral (reviews 7, 9).
-    float turned = smoothstep(${TURN_CORE[0].toFixed(3)}, ${TURN_CORE[1].toFixed(3)}, length(outward));
-    // Inside the inner groove the hub is brushed straight, at the rings' whole strength and with no ramp across it.
-    if (length(outward) < ${HUB_EDGE.toFixed(3)}) { material.anisotropyT = linT; material.anisotropyB = linB; }
+    // The lathe's circles run on the rings only; inside the inner groove the hub is brushed straight at HUB_GRAIN, one
+    // finish out to the groove with no ramp across it.
+    float turned = step(${HUB_EDGE.toFixed(3)}, length(outward));
+    if (turned < 0.5) { material.anisotropyT = linT; material.anisotropyB = linB; }
     material.anisotropy *= mix(${HUB_GRAIN.toFixed(2)}, 1.0, turned);
     // The hub is one steel with the rings, a finer turn under a softer polish (reviews 15 and 16, finding 3).
     material.roughness = mix(max(material.roughness, ${HUB_ROUGH.toFixed(2)}), material.roughness, turned);
