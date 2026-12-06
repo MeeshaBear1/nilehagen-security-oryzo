@@ -57,6 +57,9 @@ export async function mountGate(root) {
       const cell = el('td');
       const flip = e.decision === 'allow' || e.decision === 'approved' ? 'deny' : 'allow';
       const b = el('button', { type: 'button', class: 'gate-rewrite', 'aria-label': `Rewrite entry ${e.seq} as ${LABELS[flip].toLowerCase()}` }, 'Rewrite');
+      // A rewritten entry stays rewritten until Start Over, and an entry past a break is never read by the check.
+      if (edited.has(e.seq)) { b.disabled = true; b.textContent = 'Rewritten'; b.setAttribute('aria-label', `Entry ${e.seq} is rewritten`); }
+      else if (brokenAt && e.seq > brokenAt) { b.disabled = true; b.setAttribute('aria-label', `Entry ${e.seq} sits past the break`); }
       b.addEventListener('click', () => {
         ledger.tamper(e.seq, 'decision', flip);
         edited.add(e.seq);
@@ -106,6 +109,22 @@ export async function mountGate(root) {
     }
   }
 
+  // After a check finds a break, the banner turns to the broken entry and no request stays pressed (review 14, finding 4).
+  function showBroken(broken) {
+    const e = ledger.entries.find((x) => x.seq === broken.seq);
+    const last = ledger.entries.length;
+    const rest = last > broken.seq ? `, so ${last === broken.seq + 1 ? `entry ${last} is` : `entries ${broken.seq + 1} to ${last} are`} not reached` : '';
+    shown = 0;
+    list.querySelectorAll('button[data-key]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    verdict.replaceChildren();
+    verdict.dataset.decision = 'broken';
+    verdict.append(
+      el('p', { class: 'gate-ask' }, `Entry ${e.seq}, ${e.agent}: ${e.action}`),
+      el('p', { class: 'gate-decision' }, `Broken at entry ${broken.seq}`),
+      el('p', { class: 'gate-why' }, `${broken.reason[0].toUpperCase()}${broken.reason.slice(1)}${rest}.`),
+    );
+  }
+
   async function ask(request, at) {
     // The request just sent stays pressed, so the reader can see which one the verdict answers.
     list.querySelectorAll('button[data-key]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.key === request.key)));
@@ -113,6 +132,7 @@ export async function mountGate(root) {
     const entry = await ledger.append(request, v, at);
     renderRecord();
     showVerdict(request, v, entry);
+    if (brokenAt && v.decision === 'hold') say(`Entry ${entry.seq} sits past the break at entry ${brokenAt}, so it cannot be approved until Start Over restores the record.`, 'fail');
     const row = $(body, `tr[data-seq="${entry.seq}"]`);
     if (row) row.dataset.fresh = 'true';
   }
@@ -130,21 +150,17 @@ export async function mountGate(root) {
   $(root, '[data-gate-check]').addEventListener('click', async () => {
     const broken = await ledger.verify();
     brokenAt = broken ? broken.seq : 0;
-    body.querySelectorAll('tr').forEach((tr) => { delete tr.dataset.broken; delete tr.dataset.unreached; });
+    // Once the chain is broken, Start Over is the way back and takes the accent (css: [data-broken]).
+    if (broken) root.dataset.broken = 'true'; else delete root.dataset.broken;
+    renderRecord();
     if (!ledger.entries.length) return say('The record is empty. Send a request through the gate first.');
     if (!broken) return say(`Every link holds: ${ledger.entries.length} entries, signed with ${signer.alg} in this browser.`, 'ok');
     const tr = $(body, `tr[data-seq="${broken.seq}"]`);
     if (tr) tr.dataset.broken = 'true';
     // The check stops at the first broken entry, so nothing after it was read.
-    const last = ledger.entries.length;
     body.querySelectorAll('tr').forEach((r) => { if (+r.dataset.seq > broken.seq) r.dataset.unreached = 'true'; });
-    const rest = last > broken.seq
-      ? ` The check stops there, so ${last === broken.seq + 1 ? `entry ${last} is` : `entries ${broken.seq + 1} to ${last} are`} not reached.`
-      : '';
-    const waiting = shown > broken.seq ? [...verdict.querySelectorAll('.gate-review button:not(:disabled)')] : [];
-    waiting.forEach((b) => { b.disabled = true; });
-    const held = waiting.length ? ` Entry ${shown} sits past the break, so it cannot be approved until Start Over restores the record.` : '';
-    say(`Broken at entry ${broken.seq}: ${broken.reason}.${rest}${held}`, 'fail');
+    showBroken(broken);
+    say('Start Over restores the record, or pick another request.', 'fail');
   });
 
   $(root, '[data-gate-download]').addEventListener('click', async () => {
@@ -172,6 +188,7 @@ export async function mountGate(root) {
     edited.clear();
     brokenAt = 0;
     delete root.dataset.edited;
+    delete root.dataset.broken;
     list.querySelectorAll('button[data-key]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
     algOut.textContent = signer.alg;
     await seed();

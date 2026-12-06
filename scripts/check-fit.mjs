@@ -62,11 +62,14 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
       const broken = (mood.tamper ?? 0) >= 0.5, lines = n === 4 && broken ? 3 : 2;
       return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - LABEL_W / 2, lx + LABEL_W / 2, ly, ly + lines * LINE + (lines - 1) * GAP] };
     });
+    // From round 25 the camera lifts the chain up and out of the console sheet's way (moods rise and riseN, in svh), so
+    // once the lift has begun a seal may leave through the top of the frame, under the navigation's band.
+    const lifting = (mood[narrow ? 'riseN' : 'rise'] ?? 0) > 0;
     for (const s of seals) {
       // A seal still on its way in comes from beyond the frame; it is held to the frame once its label shows.
       if (!s.on) continue;
       const [x0, x1, y0, y1] = s.box;
-      if (x0 < EDGE || x1 > W - EDGE || y0 < EDGE || y1 > H - EDGE) fails.push(`${layout} p ${p.toFixed(3)}: seal ${s.n} leaves the frame (${x0.toFixed(0)}..${x1.toFixed(0)} x ${y0.toFixed(0)}..${y1.toFixed(0)})`);
+      if (x0 < EDGE || x1 > W - EDGE || (!lifting && y0 < EDGE) || y1 > H - EDGE) fails.push(`${layout} p ${p.toFixed(3)}: seal ${s.n} leaves the frame (${x0.toFixed(0)}..${x1.toFixed(0)} x ${y0.toFixed(0)}..${y1.toFixed(0)})`);
       const [lx0, lx1, ly0, ly1] = s.label;
       if (ly1 > H - EDGE) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n} runs off the bottom of the frame`);
       for (const o of seals) {
@@ -139,8 +142,10 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         // and the chain's words come up from 4svh low.
         const b = mood[k], dy = !narrow || beat === 'tamper' ? (1 - b) * 0.03 * H
           : beat === 'turn' ? (1 - b) * 0.03 * H : (1 - b) * 0.04 * H;
+        // From round 25 the words climb with the chain as the camera lifts it (moods rise and riseN, in svh).
+        const climb = (mood[narrow ? 'riseN' : 'rise'] ?? 0) / 100 * H;
         for (const [l, t, r, bt] of lines[layout][k]) {
-          const lift = narrow && beat === 'turn' && t < H / 2 ? (mood.b1out ?? 0) * RISE * H : 0;
+          const lift = climb + (narrow && beat === 'turn' && t < H / 2 ? (mood.b1out ?? 0) * RISE * H : 0);
           const gap = gapTo(poly, [l, t + dy - lift, r, bt + dy - lift]);
           if (gap < worst) { worst = gap; at = `${layout} p ${p.toFixed(4)}: seal ${n} to the ${beat} words (shown ${b.toFixed(2)})`; }
           if (gap < WORDS_CLEAR) fails.push(`${layout} p ${p.toFixed(4)}: seal ${n} ${gap < 0 ? 'crosses' : `sits ${gap.toFixed(1)} px from`} the ${beat} words (shown ${b.toFixed(2)}), under the ${WORDS_CLEAR} px asked for`);
@@ -155,7 +160,10 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
 // stage ends, at 600svh. From round 24 a second rule rides here: no frame stands with the seals under half their light
 // while the sheet covers under half the screen (review 13, finding 3: round 23's seals went dark at p 0.9 with the sheet
 // still below the screen, about 500 px of black).
-const FALL_DARK = 0.1, EMPTY = 0.5;
+// From round 25 the sheet rises over the stage again (review 14, finding 1: the brief puts the gate in "a sheet over the
+// chain"), and every lit seal and every shown label stays SHEET_CLEAR px above the fall's top while the camera lifts
+// the chain out of its way.
+const FALL_DARK = 0.1, EMPTY = 0.5, SHEET_CLEAR = 16;
 const margins = [...css.matchAll(/\+ \.chapter--gate \{[^}]*margin-top: -(\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
 const fallRule = css.match(/\+ \.chapter--gate::before \{[^}]*height: (\d+(?:\.\d+)?)svh/);
 const fallH = fallRule ? +fallRule[1] : 0;
@@ -172,20 +180,69 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
     if (lit < EMPTY && cover < EMPTY) fails.push(`${layout} p ${p.toFixed(4)}: the screen stands empty, the seals at ${(lit * 100).toFixed(0)} percent of their light and the sheet over ${(cover * 100).toFixed(0)} percent of the screen`);
     const c = cameraAt(pick(manifest.camera, narrow), p);
     cam.position.set(...c.pos); cam.fov = c.fov; cam.lookAt(...c.target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), broken = (moodAt(manifest.mood, p).tamper ?? 0) >= 0.5;
     for (const n of [1, 2, 3, 4]) {
       const tr = trackAt(pick(manifest.tracks[`seal-${n}-pivot`], narrow), p);
       const o = new THREE.Object3D(); o.position.set(...tr.pos); o.rotation.set(...tr.rot.map((d) => d * Math.PI / 180)); o.updateMatrixWorld();
+      if (labelOn(n, p, narrow)) {
+        const a = o.position.clone().addScaledVector(camUp, -LABEL_DROP).project(cam), lines = n === 4 && broken ? 3 : 2;
+        const ly0 = (1 - a.y) / 2 * H, ly1 = ly0 + lines * LINE + (lines - 1) * GAP;
+        if (ly0 < H && ly1 > fall - SHEET_CLEAR) fails.push(`${layout} p ${p.toFixed(4)}: label ${n} (${ly0.toFixed(0)}..${ly1.toFixed(0)} px) reaches the sheet's fall (top at ${fall.toFixed(0)} px, margin -${margin}svh, fall ${fallH}svh), under the ${SHEET_CLEAR} px asked for`);
+      }
       let y0 = Infinity, y1 = -Infinity;
       for (let i = 0; i < 360; i += 6) for (const y of [-T / 2, T / 2]) {
         const q = new THREE.Vector3(R * Math.sin(i * Math.PI / 180), y, R * Math.cos(i * Math.PI / 180)).applyMatrix4(o.matrixWorld).project(cam);
         const sy = (1 - q.y) / 2 * H; y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
-      if (y0 >= H || y1 <= fall) continue;
+      if (y0 >= H || y1 <= fall - SHEET_CLEAR) continue;
       if (first === null) first = `p ${p.toFixed(4)}, seal ${n} at ${(lit * 100).toFixed(0)} percent of its light`;
       if (lit > FALL_DARK) fails.push(`${layout} p ${p.toFixed(4)}: the sheet's fall (top at ${fall.toFixed(0)} px, margin -${margin}svh) meets seal ${n} (${y0.toFixed(0)}..${y1.toFixed(0)} px) at ${(lit * 100).toFixed(0)} percent of its light`);
     }
   }
   console.log(`${layout}: the sheet (margin -${margin}svh, fall ${fallH}svh) first meets a seal at ${first ?? 'no point before p 1'}; the emptiest frame ${emptiest.at}`);
 }
+// The deal. From round 25 (review 14, finding 5) the chain fills its frame as it forms. From p 0.47, when seal 1 leaves
+// the centre, until the chain's words leave, the side the row grows into (the right SIDE of a desk's screen, the bottom
+// SIDE of a phone's) never stands without a seal at least half inside it for more than HALF_RUN px of scroll; no two captions start within
+// APART of progress; and no caption is whole before its seal stands within DOCK units of its place in the row.
+const HALF_RUN = 200, SIDE = 0.4, APART = 0.005, DOCK = 0.1, ROW = 0.7;
+for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
+  const narrow = layout === 'narrow';
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 500);
+  cam.up.set(...manifest.up);
+  let run = 0, longest = 0, longAt = null;
+  for (let p = 0.47; p <= 0.7101; p += 0.0025) {
+    const c = cameraAt(pick(manifest.camera, narrow), p);
+    cam.position.set(...c.pos); cam.fov = c.fov; cam.lookAt(...c.target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const filled = [1, 2, 3, 4].some((n) => {
+      const tr = trackAt(pick(manifest.tracks[`seal-${n}-pivot`], narrow), p);
+      const o = new THREE.Object3D(); o.position.set(...tr.pos); o.rotation.set(...tr.rot.map((d) => d * Math.PI / 180));
+      if (tr.scale) o.scale.setScalar(tr.scale);
+      o.updateMatrixWorld();
+      // a along the axis the row grows on, b across it; a seal waiting beyond the frame is not in it.
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (let i = 0; i < 360; i += 6) {
+        const q = new THREE.Vector3(R * Math.sin(i * Math.PI / 180), 0, R * Math.cos(i * Math.PI / 180)).applyMatrix4(o.matrixWorld).project(cam);
+        const sx = (q.x + 1) / 2 * W, sy = (1 - q.y) / 2 * H, [s, t] = narrow ? [sy, sx] : [sx, sy];
+        a0 = Math.min(a0, s); a1 = Math.max(a1, s); b0 = Math.min(b0, t); b1 = Math.max(b1, t);
+      }
+      const far = narrow ? H : W, mid = far * (1 - SIDE), across = narrow ? W : H;
+      return a1 > a0 && (b0 + b1) / 2 > 0 && (b0 + b1) / 2 < across && (Math.min(a1, far) - Math.max(a0, mid)) / (a1 - a0) >= 0.5;
+    });
+    run = filled ? 0 : run + 0.0025 * 5 * H;
+    if (run > longest) { longest = run; longAt = p; }
+  }
+  const half = `${narrow ? 'bottom' : 'right'} ${SIDE * 100} percent`;
+  if (longest > HALF_RUN) fails.push(`${layout}: the ${half} stands without a seal for ${longest.toFixed(0)} px of scroll, to p ${longAt.toFixed(4)}, over the ${HALF_RUN} px allowed`);
+  const at = pick(manifest.labelsAt ?? { wide: [0, 0, 0, 0] }, narrow);
+  const order = [...at].sort((a, b) => a - b);
+  order.forEach((v, i) => { if (i && v - order[i - 1] < APART - 1e-9) fails.push(`${layout}: two captions start together at p ${order[i - 1]} and ${v}, under ${APART} apart`); });
+  at.forEach((v, i) => {
+    const keys = pick(manifest.tracks[`seal-${i + 1}-pivot`], narrow), whole = v + LABEL_FADE, now = trackAt(keys, whole).pos, end = trackAt(keys, ROW).pos;
+    const d = Math.hypot(...now.map((x, k) => x - end[k]));
+    if (d > DOCK) fails.push(`${layout}: caption ${i + 1} is whole at p ${whole.toFixed(3)} while its seal stands ${d.toFixed(2)} units from its place`);
+  });
+  console.log(`${layout}: the ${half} stands empty at most ${longest.toFixed(0)} px of scroll while the chain forms; captions start at ${at.join(', ')}`);
+}
 if (fails.length) { for (const f of [...new Set(fails)].slice(0, 40)) console.error('FAIL', f); process.exit(1); }
-console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim, every seal at least ${WORDS_CLEAR} px from the words beside it, no seal meets the sheet's fall above ${FALL_DARK * 100} percent of its light, and no frame stands empty`);
+console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim, every seal at least ${WORDS_CLEAR} px from the words beside it, no lit seal and no shown label comes within ${SHEET_CLEAR} px of the sheet's fall, no frame stands empty, the chain fills its frame as it forms and each caption arrives with its own seal`);

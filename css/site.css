@@ -80,7 +80,7 @@ p { margin: 0; max-width: 62ch; text-wrap: pretty; hyphens: manual; }
 /* Item 5: a shade sits behind the top bar from the first screen on, so the links hold 4.5:1 over the mat's bright grid and
    no line reads through them once the page scrolls; under the console it is a band. */
 body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; height: 6.5rem; pointer-events: none; background: linear-gradient(180deg, rgb(0 9 12 / .88) 0, rgb(0 9 12 / .62) 45%, rgb(0 9 12 / 0) 100%); }
-.is-banded body::before { height: calc(var(--s4) * 2 + 2.75rem); background: color-mix(in srgb, var(--ground-2) 94%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--rule); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
+.is-banded body::before, .is-lifting body::before { height: calc(var(--s4) * 2 + 2.75rem); background: color-mix(in srgb, var(--ground-2) 94%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--rule); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
 @media (prefers-reduced-motion: no-preference) { body::before { transition: opacity .3s var(--ease-out), height .3s var(--ease-out); } }
 /* The window's light on its own clock, below the seal. The broken cloud that crosses the seal's window crosses the page
    too: soft bands of daylight drift over the chapters from the upper left, one band every --sky-period, and where a
@@ -120,7 +120,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 
 /* ---------- The gate: chapter two ---------- */
 .gate-col { grid-column: 5 / -1; grid-row: 1; align-self: start; display: grid; gap: var(--s4); min-width: 0; }
-.gate { display: grid; grid-template-columns: minmax(12.5rem, 14rem) minmax(0, 1fr); background: var(--ground-2); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lamp); }
+/* A shade of the chapter's own ground round the console, so the daylight bands that pass under it thin out over 3rem
+   before its edge instead of stopping square at the border (review 14, finding 4). On the bare ground it cannot be seen. */
+.gate { display: grid; grid-template-columns: minmax(12.5rem, 14rem) minmax(0, 1fr); background: var(--ground-2); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lamp), 0 0 3rem 1.25rem var(--ground); }
 .gate-requests { padding: var(--s5); border-right: 1px solid var(--rule); background: transparent; }
 .gate-requests h2 { font-size: .8125rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; line-height: 1.2; color: var(--ink-2); margin-bottom: var(--s3); }
 .gate-requests ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
@@ -148,8 +150,10 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 
 .btn, .gate-approve, .gate-reject, .gate-actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 var(--s5); border-radius: var(--radius); border: 1px solid var(--rule); background: var(--surface-2); color: var(--ink); font: 700 .9375rem/1 var(--font-body); cursor: pointer; text-decoration: none; }
 .btn:hover, .gate-approve:hover, .gate-reject:hover, .gate-actions button:hover { border-color: var(--ink-2); }
-.btn-go, .gate-approve, .gate[data-edited] .gate-actions [data-gate-check] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn-go:hover, .gate-approve:hover, .gate[data-edited] .gate-actions [data-gate-check]:hover { background: #ffc153; border-color: #ffc153; color: var(--accent-ink); }
+/* The filled accent marks the one next step: Check the Record once an entry is rewritten, and Start Over, the way back,
+   once a check has found the break (review 14, finding 4). */
+.btn-go, .gate-approve, .gate[data-edited]:not([data-broken]) .gate-actions [data-gate-check], .gate[data-broken] .gate-actions [data-gate-reset] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn-go:hover, .gate-approve:hover, .gate[data-edited]:not([data-broken]) .gate-actions [data-gate-check]:hover, .gate[data-broken] .gate-actions [data-gate-reset]:hover { background: #ffc153; border-color: #ffc153; color: var(--accent-ink); }
 /* A review that takes no click, because it is answered or sits past a break, stops looking like the next step (review 12, finding 4), and from round 24 reads as
    switched off at a glance, since an outline alone read as one more secondary button (review 13, finding 4). */
 .gate-review button:disabled, .gate-review button:disabled:hover { background: none; border-color: var(--rule); color: var(--ink-2); opacity: .45; cursor: not-allowed; }
@@ -173,6 +177,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .gate-record tr[data-broken] td { background: color-mix(in srgb, var(--fail) 22%, transparent); }
 .gate-rewrite { white-space: nowrap; min-height: 2.75rem; padding: 0 var(--s2); border: 1px solid var(--rule); border-radius: var(--radius); background: none; color: var(--ink); font: 600 .8125rem/1 var(--font-body); cursor: pointer; }
 .gate-rewrite:hover { border-color: var(--accent); color: var(--accent); }
+/* A rewritten entry, and every entry past a break, stands down the way a held review does. */
+.gate-rewrite:disabled, .gate-rewrite:disabled:hover { border-color: var(--rule); color: var(--ink-2); opacity: .45; cursor: not-allowed; }
+.gate-verdict[data-decision="broken"] .gate-decision { color: var(--fail); }
 /* Before any edit each row invites a rewrite in the accent's outline, so the filled accent stays for the one next step. */
 .gate:not([data-edited]) tr[data-seq="3"] .gate-rewrite { border-color: var(--accent); color: var(--accent); }
 @keyframes fresh { from { background: color-mix(in srgb, var(--accent) 35%, transparent); } }
@@ -250,7 +257,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 @media (max-width: 62rem) {
   .gate-col, .chapter--gate .chapter-text { grid-column: 1 / -1; grid-row: auto; }
   .gate { grid-template-columns: 1fr; }
-  .gate-requests { border-right: 0; border-bottom: 1px solid var(--rule); }
+  /* On one column the requests fold under "Pick another" below the buttons, where the line under the record points to
+     them, so the banner, the record, the line and the buttons stand together (review 14, finding 4). */
+  .gate-requests { order: 2; border-right: 0; border-top: 1px solid var(--rule); }
   .chapter-text, .chapter--alt .chapter-text, .chapter--plain .chapter-text, .chapter--terms .chapter-text { grid-column: 1 / -1; grid-row: auto; }
   .chapter-fig, .chapter--alt .chapter-fig { grid-column: 1 / -1; grid-row: auto; }
   .close-statement, .close-body { grid-column: 1 / -1; }
@@ -396,12 +405,15 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] h2 { grid-column: 1 / span 4; }
 .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] .beat-body { grid-column: 10 / -1; }
 /* The turn sentence is the chapter's one claim beside a heading set at 64 px: on a wide screen it is set large enough to read as the answer to it (review 4). */
-@media (min-width: 62.01rem) { .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] .beat-body p { font-size: clamp(1.125rem, 1.4vw, 1.375rem); line-height: 1.45; } }
+@media (min-width: 62.01rem) { .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] .beat-body p { font-size: clamp(1.125rem, 1.55vw, 1.5rem); line-height: 1.45; } }
+/* The turn's two columns stand in from the screen's edges as oryzo's do at its stops 5 and 8, about 130 px at 1440, so the
+   heading and the claim frame the seal between them (review 14, finding 8). */
+@media (min-width: 62.01rem) and (min-aspect-ratio: 3/4) { .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] { padding-inline: max(var(--gutter), 9vw); } }
 /* The first beat arrives while the bright mat is still under it: a shade behind the heading and the body, in the same direction as the photograph's fall-off, that leaves with the mat. */
 .stage.is-scroll:not(.is-still) .beat[data-beat="turn"]::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; opacity: var(--mat, 0); background: linear-gradient(90deg, rgb(2 10 8 / .74) 0, rgb(2 10 8 / .5) 26%, rgb(2 10 8 / 0) 42%, rgb(2 10 8 / 0) 70%, rgb(2 10 8 / .6) 100%); }
 @media (max-aspect-ratio: 3/4) { .stage.is-scroll:not(.is-still) .beat[data-beat="turn"]::before { background: linear-gradient(180deg, rgb(2 10 8 / .92) 0, rgb(2 10 8 / .8) 22%, rgb(2 10 8 / 0) 40%, rgb(2 10 8 / 0) 64%, rgb(2 10 8 / .86) 100%); } }
 .stage.is-scroll:not(.is-still) .beat[data-beat="chain"] { --b: var(--b2); align-content: start; }
-.stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] { --b: var(--b3); align-content: start; }
+.stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] { --b: var(--b3); align-content: start; translate: 0 calc((1 - var(--b, 0)) * 3svh - var(--rise, 0) * 1svh); }
 .stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] .is-fail { opacity: 0; }
 .stage.is-scroll.is-broken:not(.is-still) .beat[data-beat="tamper"] .is-fail { opacity: 1; transition: opacity .4s var(--ease-out); }
 .stage.is-scroll:not(.is-still) .seal-labels { display: block; position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0; list-style: none; pointer-events: none; opacity: var(--labels, 0); }
@@ -415,12 +427,15 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 /* The console arrives as a sheet over the last frame of the seal, so the broken record hands straight to the gate. It
    also sits over the drifting daylight (z-index 5), so the record's dark fills never take the band. */
 .chapter--gate { position: relative; z-index: 6; }
-/* The sheet follows the stage with no overlap and no fall: the broken chain keeps its light to the end and scrolls away
-   lit with its chapter while the console comes up beneath it. Round 22's fall cut lit rims (review 12, finding 4), and
-   round 23 took the seals' light down so the fall could meet them dark, which left about 500 px of black screen before
-   the console (review 13, finding 3). scripts/check-fit.mjs reads this rule: no lit seal meets a fall, and no frame
-   stands with the seals under half their light while the sheet covers under half the screen. */
-.stage.is-scroll:not(.is-still) + .chapter--gate { border-top: 0; }
+/* The sheet rises over the stage's last 48svh (39.5svh on a phone), lit chain and all, as the brief's "a sheet over the
+   chain" asks (review 14, finding 1). The camera lifts the chain up the screen ahead of it from p 0.85, reaching the
+   page's own scroll speed at p 0.95, so the sheet's soft 10svh fall never meets a lit rim or a label (round 22's fall cut
+   lit rims, review 12) and no black band opens under the seals (round 24, review 14). The margins and the fall are
+   solved by build/instruments/r25/solve-lift.mjs, and scripts/check-fit.mjs reads both from here: every lit seal and
+   every shown label stays 16 px above the fall, and no frame stands with the seals under half their light while the
+   sheet covers under half the screen. */
+.stage.is-scroll:not(.is-still) + .chapter--gate { border-top: 0; margin-top: -48svh; }
+.stage.is-scroll:not(.is-still) + .chapter--gate::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 10svh; pointer-events: none; background: linear-gradient(to bottom, rgb(0 9 12 / 0), rgb(0 9 12 / .55) 55%, var(--ground)); }
 @media (min-width: 62.01rem) { .chapter--gate .chapter-text { grid-column: 1 / span 4; } }
 .chapter--gate .chapter-text h2 { font-size: clamp(2.25rem, 3.6vw, 3.25rem); }
 
@@ -438,6 +453,8 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
      crossfade now runs out before in, so 6svh is enough, and scripts/check-fit.mjs reads the figure from here and keeps every seal clear of both as they move. */
   .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] h2 { translate: 0 calc(var(--b1out, 0) * -6svh); }
   .stage.is-scroll:not(.is-still) .beat[data-beat="chain"] { translate: 0 calc((1 - var(--b2, 0)) * 4svh); }
+  .stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] { translate: 0 calc((1 - var(--b, 0)) * 3svh - var(--rise-n, 0) * 1svh); }
+  .stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -39.5svh; }
   .beat-body p { font-size: 1.0625rem; }
 }
 
@@ -493,6 +510,14 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-status { order: 1; padding: 0 var(--s4) var(--s4); }
   .gate-actions { order: 2; }
   .gate-record caption .gate-signed { float: none; display: block; margin-top: var(--s1); }
+  /* From round 25 the phone is read from the banner down, and the banner, the four entries, the line, the buttons and
+     the picker stand on one 844 px screen (build/review/console-fit.mjs). */
+  .gate-verdict { padding: var(--s3) var(--s4); gap: var(--s1); }
+  .gate-record caption { padding-top: var(--s2); }
+  .gate-record tr { padding: var(--s1) var(--s3); row-gap: 0; }
+  .gate-status { padding-bottom: var(--s3); }
+  .gate-actions { padding: var(--s2) var(--s3); }
+  .gate-requests { padding: var(--s2) var(--s4); }
   .gate-record tr[data-broken] { border-color: var(--fail); background: color-mix(in srgb, var(--fail) 16%, var(--ground)); }
   .gate-record tr[data-broken] td { background: none; }
   /* The check marker lights the whole card, not each field inside it. */

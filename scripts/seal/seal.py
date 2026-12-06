@@ -21,10 +21,13 @@ and 12 mm thick.
   - The cut's floor and walls are their own material, cut steel: darker and rougher than the turned face.
   - Ambient occlusion is baked with Cycles into one grey texture per file (cut floors, knurl valleys, grooves). The
     specular light stays live, since it moves with the stage's key light and HDR (.bake-allow at the repository root).
-  - The face's handling wear is a roughness texture made here from seeded noise and short scratches.
+  - The face's handling wear is a roughness field made here from seeded noise and short scratches, and the lathes'
+    roughness runs along their profile, a little duller on the fillets and chamfers. Both go into G of the occlusion's
+    texture, with the metal in B, so each file carries one texture.
   - Each seal's empty carries what it strikes as a custom property, struck, which the exporter writes as node extras;
     scripts/check-seals.mjs holds it to the gate.
-  - Exported with Blender's glTF exporter: meshes compressed with EXT_meshopt_compression, images as WebP.
+  - Exported with Blender's glTF exporter: meshes compressed with EXT_meshopt_compression, images as lossless WebP
+    (quality 100), since the wear and occlusion are smooth fields that lossy blocks show as squares at 3x.
 The same record gives the same files: every random draw is seeded, and so is Cycles.
 """
 import bpy, bmesh, json, math, os, sys, time
@@ -68,6 +71,7 @@ WORD = {'deny': 'REFUSED', 'allow': 'ALLOWED', 'hold': 'HELD', 'approved': 'APPR
 # pitch laid over the same texels, since the body is the same all the way round.
 LOWER_UV = (0.0, 0.90, 1.0, 0.02)      # u0, v0, width, height
 UPPER_UV = (0.0, 0.95, 1.0, 0.02)
+TURNED, EDGE = 0.3, 0.42               # the lathes' roughness on their turned faces, and on their fillets and chamfers
 KNURL_UV = (0.89, 0.10, 0.10, 0.30)
 
 
@@ -78,7 +82,7 @@ def reset():
 
 
 # ---- The body -----------------------------------------------------------------------------------------------------------
-def fillet(pts, cx, cy, r, a0, a1, n=4):
+def fillet(pts, cx, cy, r, a0, a1, n=12):
     for i in range(n + 1):
         a = a0 + (a1 - a0) * i / n
         pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
@@ -318,7 +322,8 @@ def cutter(entry, decision, detail):
     line(bm, 'ENTRY', 0.33, 0.085, 600, 6 if detail else 4, 0.03)
     line(bm, str(entry['seq']), -0.155, 0.5, 700, 12 if detail else 6)
     line(bm, WORD[decision], -0.36, 0.09, 600, 6 if detail else 4, 0.025)
-    line(bm, entry['rule'], -0.47, 0.042, 400, 5 if detail else 3)
+    # The rule's name as large as the longest (money-waits-for-a-person) allows inside the inner groove (review 14, finding 3).
+    line(bm, entry['rule'], -0.45, 0.052, 400, 5 if detail else 4)
     me = bpy.data.meshes.new('cutter')
     bm.to_mesh(me); bm.free()
     return me
@@ -386,7 +391,7 @@ def gltf_output():
     return g
 
 
-def material(name, color, rough, ao=None, wear=None):
+def material(name, color, rough, ao=None):
     m = bpy.data.materials.new(name)
     m.use_backface_culling = True                 # exported single sided, as the stage draws it
     nt = m.node_tree
@@ -394,12 +399,6 @@ def material(name, color, rough, ao=None, wear=None):
     bsdf.inputs['Base Color'].default_value = (*color, 1)
     bsdf.inputs['Metallic'].default_value = 1.0
     bsdf.inputs['Roughness'].default_value = rough
-    if wear:
-        im = nt.nodes.new('ShaderNodeTexImage'); im.image = wear
-        sep = nt.nodes.new('ShaderNodeSeparateColor')
-        nt.links.new(im.outputs['Color'], sep.inputs['Color'])
-        nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
-        nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
     if ao:
         im = nt.nodes.new('ShaderNodeTexImage'); im.image = ao[0]
         nt.nodes.active = im                      # the bake writes here
@@ -409,6 +408,20 @@ def material(name, color, rough, ao=None, wear=None):
             nt.links.new(im.outputs['Color'], sep.inputs['Color'])
             nt.links.new(sep.outputs['Red'], out.inputs['Occlusion'])
     return m
+
+
+def rough_from(m, im):
+    """After the bake: roughness from G and metal from B of the file's one texture, which also carries the occlusion in R.
+    The exporter then writes that texture once, for occlusion and for metal and roughness alike."""
+    nt = m.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    node = next(n for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image == im)
+    sep = next((l.to_node for l in nt.links if l.from_node == node and l.to_node.type == 'SEPARATE_COLOR'), None)
+    if not sep:
+        sep = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(node.outputs['Color'], sep.inputs['Color'])
+    nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
+    nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
 
 
 def data_image(name, size):
@@ -428,13 +441,17 @@ def value_noise(n, size, rng):
     return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
 
 
-def wear_image(name, size, seed):
+def wear_field(size, seed, strips=()):
     """Roughness for the turned face, in G (B is the metal, all metal): handling wear with no centre, and short faint
-    scratches, as a steel part collects in a drawer. A fresh scratch is a shade smoother than the satin round it."""
+    scratches, as a steel part collects in a drawer. A fresh scratch is a shade smoother than the satin round it. Each
+    scratch is laid with its weight shared over the four texels round each point, so its edge has no steps at 3x.
+    strips: [(uv rectangle, profile)] for the lathes, whose roughness is laid along the profile: the turned faces at
+    TURNED, the fillets and chamfers, which a deburring tool leaves a little duller, at EDGE (review 14, finding 2: the
+    polished edges clipped to white)."""
     rng = np.random.default_rng(seed)
     w = (value_noise(5, size, rng) - 0.5) * 0.7 + (value_noise(19, size, rng) - 0.5) * 0.3
     sc = np.zeros((size, size))
-    for _ in range(size // 5):
+    for _ in range(204):                          # as many as round 24 drew at 1024, so the face keeps its look
         x, y, a = rng.random() * size, rng.random() * size, rng.random() * 2 * math.pi
         L = size * (0.02 + rng.random() * rng.random() * 0.18); bend = (rng.random() - 0.5) * L * 0.3
         x2, y2 = x + math.cos(a) * L, y + math.sin(a) * L
@@ -442,14 +459,23 @@ def wear_image(name, size, seed):
         s = np.linspace(0, 1, int(L * 3) + 2)
         px = (1 - s) ** 2 * x + 2 * (1 - s) * s * mx + s * s * x2
         py = (1 - s) ** 2 * y + 2 * (1 - s) * s * my + s * s * y2
-        np.maximum.at(sc, (np.clip(py.astype(int), 0, size - 1), np.clip(px.astype(int), 0, size - 1)), 0.35 + rng.random() * 0.65)
+        v, ix, iy = 0.35 + rng.random() * 0.65, np.floor(px).astype(int), np.floor(py).astype(int)
+        fx, fy = px - ix, py - iy
+        for dx, dy, wt in ((0, 0, (1 - fx) * (1 - fy)), (1, 0, fx * (1 - fy)), (0, 1, (1 - fx) * fy), (1, 1, fx * fy)):
+            np.maximum.at(sc, (np.clip(iy + dy, 0, size - 1), np.clip(ix + dx, 0, size - 1)), v * wt)
     sc = (sc + np.roll(sc, 1, 0) * 0.5 + np.roll(sc, -1, 0) * 0.5 + np.roll(sc, 1, 1) * 0.5 + np.roll(sc, -1, 1) * 0.5) / 3
     g = np.clip(0.27 + 0.07 * w - 0.06 * np.clip(sc, 0, 1), 0.05, 1)
-    px = np.ones((size, size, 4), np.float32); px[..., 1] = g
-    im = data_image(name, size)
-    im.pixels.foreach_set(px.ravel())
-    im.pack()
-    return im
+    for (u0, v0, w, hgt), prof in strips:
+        s = [0.0]
+        for i in range(1, len(prof)): s.append(s[-1] + math.dist(prof[i], prof[i - 1]))
+        # A vertex is on a fillet where the profile turns by more than a degree there.
+        turn = [0.0] + [abs(math.atan2(prof[i + 1][1] - prof[i][1], prof[i + 1][0] - prof[i][0]) - math.atan2(prof[i][1] - prof[i - 1][1], prof[i][0] - prof[i - 1][0])) for i in range(1, len(prof) - 1)] + [0.0]
+        r = [EDGE if t > math.radians(1) else TURNED for t in turn]
+        cols = np.arange(size) + 0.5
+        row = np.interp(cols / size, [u0 + w * x / s[-1] for x in s], r)
+        y0, y1 = int(v0 * size) - 3, int(math.ceil((v0 + hgt) * size)) + 3
+        g[max(0, y0):min(size, y1), :] = row
+    return g
 
 
 # ---- Assembly -----------------------------------------------------------------------------------------------------------
@@ -464,16 +490,18 @@ def build(name, seals, tiles, detail):
     FONT = bpy.data.fonts.load(FONT_FILE, check_existing=True)
     NOTHING = bpy.data.collections.get('nothing') or bpy.data.collections.new('nothing')
     sc = bpy.context.scene
+    # One texture per file: the baked occlusion in R, the roughness in G (the face's wear and the lathes' profile), the
+    # metal in B. Packed channels are why it goes out lossless: a lossy WebP shares colour between neighbouring texels.
     ao = data_image(f'{name} occlusion', 2048)
-    wear = wear_image(f'{name} wear', 1024, 7 if name == 'seal.glb' else 11)
+    lo, up = profiles()
+    wear = wear_field(2048, 7 if name == 'seal.glb' else 11, [(LOWER_UV, lo), (UPPER_UV, up)])
     steel = (0.56, 0.565, 0.575)                   # linear: turned carbon steel, faintly cool
     mats = {
-        'body': material('turned steel', steel, 0.3, ao=(ao, True)),
+        'body': material('turned steel', steel, TURNED, ao=(ao, True)),
         'knurl': material('knurled steel', (0.5, 0.505, 0.515), 0.34, ao=(ao, True)),
-        'face': material('face steel', steel, 0.27, ao=(ao, False), wear=wear),
+        'face': material('face steel', steel, 0.27, ao=(ao, False)),
         'cut': material('cut steel', (0.36, 0.365, 0.375), 0.62, ao=(ao, True)),   # matte where the cutter went, so a stroke reads against the polish from any angle
     }
-    lo, up = profiles()
     body = {'lower': lathe('turned body, lower', lo, LOWER_UV), 'upper': lathe('turned body, upper', up, UPPER_UV), 'knurl': knurl('knurl')}
     for k, me in body.items():
         me.materials.append(mats['knurl' if k == 'knurl' else 'body'])
@@ -496,7 +524,11 @@ def build(name, seals, tiles, detail):
         if o.type == 'MESH': log(f'  {o.name}: {sum(len(p.vertices) - 2 for p in o.data.polygons)} triangles')
     if BAKE: bake(ao, empties, faces)
     else: ao.generated_color = (1, 1, 1, 1)
+    px = np.empty(2048 * 2048 * 4, np.float32); ao.pixels.foreach_get(px)
+    px = px.reshape(2048, 2048, 4); px[..., 1] = wear; px[..., 2] = 1.0; px[..., 3] = 1.0
+    ao.pixels.foreach_set(px.ravel())
     ao.pack()
+    for k in ('body', 'face'): rough_from(mats[k], ao)
     # Baked with true facets; exported so the flat parts share their vertices (FlatSteel below).
     body['knurl'].shade_smooth()
     for f in faces: sharp_only_between_materials(f.data)
@@ -507,7 +539,7 @@ def build(name, seals, tiles, detail):
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=False, export_extras=True, export_yup=True,
         export_apply=False, export_texcoords=True, export_normals=True, export_tangents=False,
-        export_materials='EXPORT', export_image_format='WEBP', export_image_quality=int(arg('--quality', '90')),
+        export_materials='EXPORT', export_image_format='WEBP', export_image_quality=int(arg('--quality', '100')),
         export_meshopt_compression_enable=True, export_cameras=False, export_lights=False, export_animations=False)
     log(f'{name}: {os.path.getsize(path) / 1e6:.2f} MB')
 

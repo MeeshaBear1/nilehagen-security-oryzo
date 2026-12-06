@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "pages": "node scripts/build-record.mjs && node scripts/build-pages.mjs build/COPY.md",
-    "check": "node js/gate.js --check && node scripts/check-seals.mjs && node scripts/check-stage.mjs && node scripts/check-rim.mjs && node scripts/check-fit.mjs && node scripts/check-title.mjs"
+    "check": "node js/gate.js --check && node scripts/check-seals.mjs && node scripts/check-stage.mjs && node scripts/check-rim.mjs && node scripts/check-maps.mjs && node scripts/check-fit.mjs && node scripts/check-title.mjs"
   },
   "devDependencies": {
     "esbuild": "0.27.7",

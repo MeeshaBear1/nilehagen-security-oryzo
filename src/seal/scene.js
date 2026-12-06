@@ -59,8 +59,11 @@ const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), 
 const TURN = { 'face steel': 0.55, 'turned steel': 0.7 };
 // Inside this radius of the axis (from the first to the second number, in seal units) the grain fades to none. The
 // numeral reaches about 0.21 from the axis, so the face round it is lapped flat and the grain's pole, where a turned
-// highlight pinches to a point, never falls inside the numeral (review 9, finding 2).
-const TURN_CORE = [0.22, 0.45];
+// highlight pinches to a point, never falls inside the numeral (review 9, finding 2). From round 25 the whole hub inside
+// the inner groove (radius 0.608) is lapped: the grain runs only on the two rings of hash outside it and stops at the
+// groove, so the turned highlight's cones end at a cut line instead of fading through ENTRY in a dark band (review 14,
+// finding 3).
+const TURN_CORE = [0.56, 0.606];
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -129,8 +132,11 @@ void main() {`)
     vec3 fromAxis = -vViewPosition - vTurnCentre;
     fromAxis -= vTurnAxis * dot(fromAxis, vTurnAxis);
     float ring = clamp(length(fromAxis), 0.0, 1.0);
-    vec3 oxide = mix(temperCore, temperEdge, smoothstep(0.2, 0.8, ring));
-    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, temper * (1.0 - 0.8 * smoothstep(0.7, 0.98, ring)));
+    // From round 25 the heat spreads through the hold: the face turns at temper 0.5, and from there the coloured front
+    // runs out from the struck centre to the rim by temper 1 (p 1), so the chain keeps changing while it stands.
+    float front = mix(0.42, 1.06, clamp(temper * 2.0 - 1.0, 0.0, 1.0));
+    vec3 oxide = mix(temperCore, temperEdge, smoothstep(0.2 * front, 0.8 * front, ring));
+    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, min(1.0, temper * 1.6) * (1.0 - 0.85 * smoothstep(front - 0.32, front, ring)));
   }
 #include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
@@ -445,5 +451,10 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
 export function dom(p, mood) {
   if (!beats) return;
   for (const k of ['hero', 'b1', 'b1out', 'b2', 'b3', 'labels', 'mat']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
+  // From p 0.85 the camera lifts the chain out of the console sheet's way, and the words climb with it (svh).
+  beats.style.setProperty('--rise', (mood.rise ?? 0).toFixed(3));
+  beats.style.setProperty('--rise-n', (mood.riseN ?? 0).toFixed(3));
+  // Once the chain starts to leave, the navigation stands on its band, so nothing climbs behind bare links (css).
+  document.documentElement.classList.toggle('is-lifting', (mood.rise ?? 0) > 0 || (mood.riseN ?? 0) > 0);
   beats.classList.toggle('is-broken', (mood.tamper ?? 0) >= 0.5);
 }
