@@ -180,5 +180,5 @@ export async function mountGate(root) {
 
   root.dataset.live = 'true';
   await seed();
-  say('Pick a request, or rewrite entry 3 as the seals showed it and check the record.');
+  say('Rewrite entry 3 as the seals showed it and check the record, or pick another request.');
 }

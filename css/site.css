@@ -150,8 +150,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .btn:hover, .gate-approve:hover, .gate-reject:hover, .gate-actions button:hover { border-color: var(--ink-2); }
 .btn-go, .gate-approve, .gate[data-edited] .gate-actions [data-gate-check] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn-go:hover, .gate-approve:hover, .gate[data-edited] .gate-actions [data-gate-check]:hover { background: #ffc153; border-color: #ffc153; color: var(--accent-ink); }
-/* A review that takes no click, because it is answered or sits past a break, stops looking like the next step (review 12, finding 4). */
-.gate-review button:disabled, .gate-review button:disabled:hover { background: none; border-color: var(--rule); color: var(--ink-2); cursor: not-allowed; }
+/* A review that takes no click, because it is answered or sits past a break, stops looking like the next step (review 12, finding 4), and from round 24 reads as
+   switched off at a glance, since an outline alone read as one more secondary button (review 13, finding 4). */
+.gate-review button:disabled, .gate-review button:disabled:hover { background: none; border-color: var(--rule); color: var(--ink-2); opacity: .45; cursor: not-allowed; }
 
 .gate-record-wrap { overflow-x: auto; padding: 0 var(--s4); }
 .gate-record-wrap:focus-visible { outline-offset: -3px; }
@@ -414,15 +415,12 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 /* The console arrives as a sheet over the last frame of the seal, so the broken record hands straight to the gate. It
    also sits over the drifting daylight (z-index 5), so the record's dark fills never take the band. */
 .chapter--gate { position: relative; z-index: 6; }
-/* The sheet's top edge is a fall into the ground 30svh deep with no border. The seals' light goes down from p 0.845 to
-   0.9 (the key, rim, room, environment and fill moods in media/seal/stage.json), and the sheet rises 45svh before the
-   stage ends (35svh on a phone, below), the latest the fall can come and still meet every seal at a tenth of its light
-   or less, so no lit rim is left above the fall (review 12, finding 4). scripts/check-fit.mjs holds that. At 90svh the
-   fall met the seals at p 0.90 with their light at 40 percent and left four crescents
-   (build/instruments/r23/p90-sheet-at-90svh.png). The light going down and the fall rising are what move through the
-   span review 12 found near static (finding 3). */
-.stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -45svh; border-top: 0; }
-.stage.is-scroll:not(.is-still) + .chapter--gate::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 30svh; pointer-events: none; background: linear-gradient(to bottom, rgb(0 9 12 / 0), rgb(0 9 12 / .55) 45%, var(--ground)); }
+/* The sheet follows the stage with no overlap and no fall: the broken chain keeps its light to the end and scrolls away
+   lit with its chapter while the console comes up beneath it. Round 22's fall cut lit rims (review 12, finding 4), and
+   round 23 took the seals' light down so the fall could meet them dark, which left about 500 px of black screen before
+   the console (review 13, finding 3). scripts/check-fit.mjs reads this rule: no lit seal meets a fall, and no frame
+   stands with the seals under half their light while the sheet covers under half the screen. */
+.stage.is-scroll:not(.is-still) + .chapter--gate { border-top: 0; }
 @media (min-width: 62.01rem) { .chapter--gate .chapter-text { grid-column: 1 / span 4; } }
 .chapter--gate .chapter-text h2 { font-size: clamp(2.25rem, 3.6vw, 3.25rem); }
 
@@ -433,14 +431,13 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .stage-title { top: 6rem; translate: none; font-size: clamp(2.25rem, 10.4vw, 3.25rem); max-width: 9em; }
   .stage.is-scroll:not(.is-still) .stage-title { translate: 0 calc((1 - var(--hero, 1)) * -4svh); }
   .stage.is-scroll:not(.is-still) .beat { align-content: space-between; padding-top: 5.5rem; padding-bottom: var(--s6); }
-  /* The first two beats share the top of a phone's screen, so as the turn's headline leaves it rises 20svh (--b1out, a
-     mood that climbs as b1 falls at p 0.44 to 0.465) while its body fades where it stands at the foot of the screen, and
+  /* The first two beats share the top of a phone's screen, so as the turn's headline leaves it rises 6svh (--b1out, a
+     mood that climbs as b1 falls at p 0.44 to 0.458, before the chain's words begin) while its body fades where it stands at the foot of the screen, and
      the chain's words come up from 4svh low: the two headlines never print
-     over each other (review 12, finding 3), and scripts/check-fit.mjs keeps every seal clear of both as they move. */
-  .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] h2 { translate: 0 calc(var(--b1out, 0) * -20svh); }
+     over each other (review 12, finding 3). Round 23 raised it 20svh, into the menu's row (review 13, finding 3); the
+     crossfade now runs out before in, so 6svh is enough, and scripts/check-fit.mjs reads the figure from here and keeps every seal clear of both as they move. */
+  .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] h2 { translate: 0 calc(var(--b1out, 0) * -6svh); }
   .stage.is-scroll:not(.is-still) .beat[data-beat="chain"] { translate: 0 calc((1 - var(--b2, 0)) * 4svh); }
-  /* On a phone the second row of seals stands lower, so the sheet rises later there and its fall meets them dark. */
-  .stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -35svh; }
   .beat-body p { font-size: 1.0625rem; }
 }
 
