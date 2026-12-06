@@ -69,8 +69,11 @@ const TURN_CORE = [0.56, 0.606];
 // lapped mirror glared beside the rings and round 26's satin read as putty in a steel ring (reviews 15 and 16, finding 3).
 // Round 28 gave it more of the grain and a little less roughness; review 18 still read a step at the inner groove, the hub
 // a darker insert in the turn (finding 2), so from round 29 the hub carries the rings' whole grain and polish and the
-// steel is one surface from the rim to the numeral's clear ring.
-const HUB_GRAIN = 1, HUB_CLEAR = [0.22, 0.34], HUB_ROUGH = 0;
+// steel is one surface from the rim to the numeral's clear ring. Review 19 read round 29's short fade (0.22 to 0.34) as a
+// glare ridge cut off under ENTRY and a four-lobed pinwheel at the axis (finding 2), so from round 30 the grain tapers
+// over the whole hub, from nothing near the axis to the rings' full grain at the inner groove, and the turned highlight
+// thins out toward the numeral with no edge anywhere on the face.
+const HUB_GRAIN = 1, HUB_CLEAR = [0.1, 0.606], HUB_ROUGH = 0;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -269,13 +272,15 @@ export async function setup({ THREE, scene, renderer, manifest, base }) {
   const geo = new THREE.PlaneGeometry(...ph.size).rotateX(-Math.PI / 2);
   // The room: the desk beyond the mat, far out of focus. Its gradient is dithered with blue noise after the colour
   // conversion, so the dark falls off smoothly on an 8-bit screen instead of in steps.
-  Object.assign(C, { cloud: { value: 0 }, cloudRoom: { value: CLOUD.room } });
+  // At the end of the stage the room gives way to the page's own ground (mood.ground, from round 30), so the lit chain
+  // stands on the colour the console's sheet carries and the sheet rises over it with no step at its edge.
+  Object.assign(C, { cloud: { value: 0 }, cloudRoom: { value: CLOUD.room }, toGround: { value: 0 }, groundCol: { value: new THREE.Vector3() } });
   const roomMat = new THREE.MeshBasicMaterial({ map: b, toneMapped: false });
   roomMat.onBeforeCompile = (sh) => {
     sh.uniforms.blueNoise = { value: noise };
     Object.assign(sh.uniforms, C);
-    sh.fragmentShader = 'uniform sampler2D blueNoise;\n' + CLOUD_GLSL + sh.fragmentShader
-      .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - cloudRoom * cloud;\n#include <opaque_fragment>')
+    sh.fragmentShader = 'uniform sampler2D blueNoise;\nuniform float toGround;\nuniform vec3 groundCol;\n' + CLOUD_GLSL + sh.fragmentShader
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight * (1.0 - cloudRoom * cloud), groundCol, toGround);\n#include <opaque_fragment>')
       .replace('#include <dithering_fragment>',
       'gl_FragColor.rgb += (texture2D(blueNoise, gl_FragCoord.xy / 64.0).r - 0.5) * (2.0 / 255.0);');
   };
@@ -399,6 +404,7 @@ void main() {
   U.temperEdge.value.set(straw.r, straw.g, straw.b);
   labelAt = manifest.labelsAt ?? null;
   ground = scene.background?.clone();
+  if (ground) C.groundCol.value.set(ground.r, ground.g, ground.b);
   envBase = scene.environmentRotation.clone();
 }
 
@@ -420,8 +426,11 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
   // The shadow map is drawn only while there is a mat to fall on; nothing else in the scene receives one.
   renderer.shadowMap.autoUpdate = mat.visible;
   room.material.color.setScalar(mood.room);
-  // The room photo fades to the ground colour at its edges, so the background dims with it and no plane edge shows.
-  if (ground) scene.background.copy(ground).multiplyScalar(mood.room);
+  // The room photo fades to the ground colour at its edges, so the background dims with it and no plane edge shows; at the
+  // end both give way to the ground itself.
+  const g = mood.ground ?? 0;
+  C.toGround.value = g;
+  if (ground) scene.background.copy(ground).multiplyScalar(mood.room + (1 - mood.room) * g);
   U.shadeK.value = mood.gobo ?? 0;
   U.cutMask.value = window.__fathom?.cutMask ? 1 : 0;
   U.shadeY.value = y;
@@ -437,12 +446,10 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
   if (three3) {
     three3.face.visible = t < 0.5;
     three3.rewritten.visible = t >= 0.5;
-    // The glow dies with the light (mood.lit), so the seal does not shine on after the chain has gone dark.
-    const lit = mood.lit ?? 1;
     for (const [m, c] of steel3) {
       m.color.copy(c);
       m.userData.temper.value = t;
-      m.emissive.copy(glow).multiplyScalar(0.015 * t * lit);
+      m.emissive.copy(glow).multiplyScalar(0.015 * t);
     }
   }
   // Entry 4 goes cold but keeps its words: a quarter darker, where round 21's 0.45 sank its letters into the face.
@@ -465,6 +472,5 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
 export function dom(p, mood) {
   if (!beats) return;
   for (const k of ['hero', 'b1', 'b1out', 'b2', 'b3', 'labels', 'mat', 'tamper']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
-  beats.style.setProperty('--lit', (mood.lit ?? 1).toFixed(3));
   beats.classList.toggle('is-broken', (mood.tamper ?? 0) >= 0.5);
 }

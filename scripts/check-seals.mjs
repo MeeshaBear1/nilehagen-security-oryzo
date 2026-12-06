@@ -39,6 +39,11 @@ for (const e of gate.entries) {
   if (record.entries[e.seq - 1]?.hash !== e.hash) fails.push(`media/seal/record.json entry ${e.seq} is not the gate's`);
   const label = html.match(new RegExp(`data-seal-label="${e.seq}"[\\s\\S]*?<span class="mono">([0-9a-f]{8})</span>`))?.[1];
   if (label !== short(e.hash)) fails.push(`index.html seal label ${e.seq} reads ${label}, the gate computes ${short(e.hash)}`);
+  // From round 30 each caption names the rule its seal answered under, read from the record, since the engraved name is
+  // too small to read at four across (review 19, finding 3).
+  const rule = html.match(new RegExp(`data-seal-label="${e.seq}"[^]*?</li>`))?.[0].match(/<span class="mono seal-rule">([^<]*)<\/span>/)?.[1];
+  const want = record.entries[e.seq - 1]?.rule;
+  if (rule !== want) fails.push(`index.html seal label ${e.seq} names the rule ${rule ?? 'nothing'}, the record says ${want}`);
 }
 const tampered = struck.get('seal-3-face-rewritten');
 if (!tampered || tampered.hash !== gate.entries[2].hash || tampered.decision === gate.entries[2].decision) {

@@ -15,6 +15,7 @@
 // Third, from round 26, the console's sheet rises over the pinned stage and covers the whole screen by p 1, under a
 // fall of FALL_MAX svh or less, and from round 24 no frame from p 0.8 stands with the seals under half their light while
 // the sheet shows on under a tenth of the screen (round 27). The sheet's top stands at 600svh less its margin-top in css/site.css.
+// From round 30 the seals keep their light until the sheet covers the screen, and no words or captions stand under its edge.
 //   CSS=<file> reads another stylesheet, so a sheet that rises too soon can be shown failing.
 //   MANIFEST=<file> node scripts/check-fit.mjs checks another manifest, so a failing one can be shown failing;
 //   LINES=<file> swaps the measured lines the same way, so a stale measure can be shown failing.
@@ -24,7 +25,10 @@ import { cameraAt, trackAt, moodAt, pick } from '../src/fathom/stage.js';
 
 const manifest = JSON.parse(readFileSync(process.env.MANIFEST ?? new URL('../media/seal/stage.json', import.meta.url)));
 const R = 1, T = 0.3, LABEL_DROP = 1.18;           // seal radius and thickness; scene.js hangs each label 1.18 units below
-const LINE = 13 * 1.55, GAP = 2, LABEL_W = 130;    // css/site.css: .seal-labels li, 13 px at line-height 1.55
+const LINE = 13 * 1.55, GAP = 2, LABEL_W = 188;    // css/site.css: .seal-labels li, 13 px at line-height 1.55
+// From round 30 a desk's caption carries a fourth line, the rule its seal answered under (css .seal-rule), and entry 3's
+// money-waits-for-a-person sets it 187.2 px wide at 1440x900 (build/instruments/r30/caps.txt), where round 29's three lines
+// took 130. A phone's caption does not carry it.
 // A phone's caption is set as a block at line-height 1.3, every line a 13 px line box with no gap between (round 28).
 const LINE_N = 13 * +(process.env.LINE_HEIGHT_NARROW ?? 1.3), GAP_N = 0;
 // From round 28 a phone's caption sets the hash it points back to on a line of its own, as a desk's does (css .seal-prev
@@ -39,6 +43,12 @@ const css = readFileSync(process.env.CSS ?? new URL('../css/site.css', import.me
 const capW = (n, narrow, broken) => !narrow ? LABEL_W : broken && n === 4 ? Math.max(LABEL_W_NARROW, UNREACHED_W_NARROW) : LABEL_W_NARROW;
 const CLEAR = 20, EDGE = 8;                         // the clearance asked for, and the margin to the viewport's edge
 const fails = [];
+// The console's sheet. css/site.css pulls it up over the pinned stage with a negative margin-top, once for every screen and
+// once more inside the phone's block; with neither it starts where the stage ends, at 600svh. Its top then stands at
+// sheetTop(p) percent of the screen's height (100 before it enters, 0 once it covers the screen).
+const margins = [...css.matchAll(/\+ \.chapter--gate \{[^}]*margin-top: -(\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
+const marginOf = (narrow) => (narrow ? margins[1] ?? margins[0] : margins[0]) ?? 0;
+const sheetTop = (p, narrow) => Math.min(100, Math.max(0, 600 - marginOf(narrow) - 500 * p));
 
 // The window the check covers: each seal from the moment its label shows, until the chain has faded. scene.js fades a
 // label in over LABEL_FADE of progress from its labelsAt entry, under the labels mood.
@@ -68,7 +78,7 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
       const [lx, ly] = px(o.position.clone().addScaledVector(camUp, -LABEL_DROP));
-      const broken = (mood.tamper ?? 0) >= 0.5, lines = 3 + (broken && (n === 4 || n === 3 && narrow) ? 1 : 0); // entry, hash, back-link (css .seal-prev)
+      const broken = (mood.tamper ?? 0) >= 0.5, lines = (narrow ? 3 : 4) + (broken && (n === 4 || n === 3 && narrow) ? 1 : 0); // entry, the rule on a desk, hash, back-link (css .seal-rule, .seal-prev)
       return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - capW(n, narrow, broken) / 2, lx + capW(n, narrow, broken) / 2, ly, ly + lines * (narrow ? LINE_N : LINE) + (lines - 1) * (narrow ? GAP_N : GAP)] };
     });
     // From round 25 the camera lifts the chain up and out of the console sheet's way (moods rise and riseN, in svh), so
@@ -81,6 +91,9 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
       if (x0 < EDGE || x1 > W - EDGE || (!lifting && y0 < EDGE) || y1 > H - EDGE) fails.push(`${layout} p ${p.toFixed(3)}: seal ${s.n} leaves the frame (${x0.toFixed(0)}..${x1.toFixed(0)} x ${y0.toFixed(0)}..${y1.toFixed(0)})`);
       const [lx0, lx1, ly0, ly1] = s.label;
       if (ly1 > H - EDGE) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n} runs off the bottom of the frame`);
+      // From round 30 a caption is gone before the sheet's edge reaches it (review 16 saw the sheet cut the captions).
+      const sheetY = H * sheetTop(p, narrow) / 100;
+      if (ly1 > sheetY) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n} still shows with its foot at ${ly1.toFixed(0)} px, under the console's sheet, whose edge stands at ${sheetY.toFixed(0)} px`);
       for (const o of seals) {
         if (o === s) continue;
         const [ox0, ox1, oy0, oy1] = o.box;
@@ -136,17 +149,27 @@ const WORDLESS = 45, WHOLE = 0.95;
   // them blank under a caption already reading BROKEN). Their opacity must be read from --tamper with no transition, and
   // be at WHOLE by the scroll position where entry 3 turns (tamper 0.5, when the caption reads BROKEN), so no frame
   // shows the caption over a blank column.
-  const rule = css.match(/\.beat\[data-beat="tamper"\] \.is-fail \{([^}]*)\}/g)?.join(' ') ?? '';
+  // From round 30 every line of the tamper's body follows the break, the one that says entry 3 now reads Allowed as well
+  // as the three that name the break, and none of them stands above READABLE for more than LAG px of scroll before entry 3
+  // turns (review 19, finding 4: round 29's lines were whole from p 0.6935 while seal 3 still read HELD up to 0.70,
+  // about 30 px, because the break sat in the slow tail of an eased curve).
+  const READABLE = 0.5, LAG = 8;
+  const rule = css.match(/\.beat\[data-beat="tamper"\] \.beat-body p \{([^}]*)\}/g)?.join(' ') ?? '';
   const k = rule.match(/\(var\(--tamper, 0\) - (0?\.\d+)\) \* (\d+(?:\.\d+)?)/);
-  if (!k || /transition/.test(rule)) fails.push(`css/site.css: the tamper's lines that name the break are not tied to --tamper without a transition, so a fast scroll shows BROKEN over a blank column`);
+  if (!k || /transition/.test(rule)) fails.push(`css/site.css: the tamper's body lines are not tied to --tamper without a transition, so a fast scroll shows the words of the break over an unbroken face or BROKEN over a blank column`);
   else {
-    let at = null;
-    for (let p = 0; p <= 1.0001; p += 0.0005) if ((moodAt(manifest.mood, p).tamper ?? 0) >= 0.5) { at = p; break; }
+    const lit = (p) => Math.min(1, Math.max(0, ((moodAt(manifest.mood, p).tamper ?? 0) - +k[1]) * +k[2]));
+    let at = null, from = null, readable = null;
+    for (let p = 0; p <= 1.0001; p += 0.0001) {
+      if (from === null && lit(p) > 0) from = p;
+      if (readable === null && lit(p) >= READABLE) readable = p;
+      if ((moodAt(manifest.mood, p).tamper ?? 0) >= 0.5) { at = p; break; }
+    }
     const shown = Math.min(1, Math.max(0, (0.5 - +k[1]) * +k[2]));
     if (shown < WHOLE) fails.push(`the lines that name the break are at ${(shown * 100).toFixed(0)} percent when entry 3 turns at p ${at?.toFixed(4)}, under the ${WHOLE * 100} asked for`);
-    let from = null;
-    for (let p = 0; p <= 1.0001; p += 0.0005) if (((moodAt(manifest.mood, p).tamper ?? 0) - +k[1]) * +k[2] > 0) { from = p; break; }
-    console.log(`words: the lines that name the break come in from p ${from?.toFixed(4)} and stand at ${(shown * 100).toFixed(0)} percent when entry 3 turns at p ${at?.toFixed(4)}`);
+    const lag = at === null || readable === null ? 0 : (at - readable) * 5 * 900;
+    if (lag > LAG) fails.push(`the words of the break are readable from p ${readable.toFixed(4)}, ${lag.toFixed(0)} px of scroll before entry 3 turns at p ${at.toFixed(4)}, over the ${LAG} px allowed: the copy says Broken over a face that still reads HELD`);
+    console.log(`words: the tamper's body comes in from p ${from?.toFixed(4)}, is readable from p ${readable?.toFixed(4)} (${lag.toFixed(1)} px before the turn) and stands at ${(shown * 100).toFixed(0)} percent when entry 3 turns at p ${at?.toFixed(4)}`);
   }
   console.log(`words: the longest stretch between beats ${longest.toFixed(0)} px of scroll; the chain breaks at p ${flip?.toFixed(4)} with the tamper's words at ${whole === null ? 'n/a' : `${(whole * 100).toFixed(0)} percent`}`);
 }
@@ -218,10 +241,13 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
 // From round 27 the stage may go dark once the sheet has entered (review 16, finding 1: the sheet's edge cut across
 // lit seals at p 0.9 and asked for the stage to fade ahead of it), so a frame is empty when the seals are under half
 // their light and the sheet shows on under ENTERED of the screen: review 13's black frames had no sheet on screen at all.
-// From round 28 the stage is wholly dark once the sheet covers DARK_BY of the screen (review 17, finding 1: at a tenth of
-// their light the seals still showed against the black, and the sheet's edge cut faint crescents across them at p 0.9).
-const EMPTY = 0.5, ENTERED = 0.1, FALL_MAX = 4, DARK_BY = 0.25, DARK = 0.01;
-const margins = [...css.matchAll(/\+ \.chapter--gate \{[^}]*margin-top: -(\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
+// From round 28 the stage went wholly dark once the sheet covered a quarter of the screen (review 17, finding 1: at a
+// tenth of their light the seals showed as faint crescents at the sheet's edge). Review 19 (finding 1) read that dark as
+// an empty stage the sheet never rose over, so from round 30 the chain keeps KEPT of its light until the sheet has covered
+// the whole screen, the stage's ground turns to the page's own (mood.ground) so the sheet's edge meets no step, and the
+// stage's words leave WORDS_CLEAR px ahead of the sheet's edge (its captions, in the chain's check above, before it):
+// the sheet rises over lit seals and over nothing written.
+const EMPTY = 0.5, ENTERED = 0.1, FALL_MAX = 4, KEPT = 0.9;
 const fallRule = css.match(/\+ \.chapter--gate::before \{[^}]*height: (\d+(?:\.\d+)?)svh/);
 const fallH = fallRule ? +fallRule[1] : 0;
 // The sheet is at least as tall as the stretch of stage it lies over, or the stage shows beneath it: round 26's sheet was
@@ -230,13 +256,21 @@ const heights = [...css.matchAll(/\+ \.chapter--gate \{[^}]*min-height: (\d+(?:\
 const lit0 = moodAt(manifest.mood, 0.75).key; // the broken chain's light, while it stands (round 28: held from 0.70 to 0.805)
 if (fallH > FALL_MAX) fails.push(`css/site.css: the sheet's fall is ${fallH}svh deep, over the ${FALL_MAX}svh shadow asked for; a deeper skirt erases the seals and leaves their rims floating (review 12)`);
 for (const layout of ['wide', 'narrow']) {
-  const narrow = layout === 'narrow', margin = (narrow ? margins[1] ?? margins[0] : margins[0]) ?? 0;
+  const narrow = layout === 'narrow', margin = marginOf(narrow), H = narrow ? 844 : 900;
   let emptiest = null;
   for (let p = 0.8; p <= 1.0001; p += 0.0025) {
     const top = 600 - margin - 500 * p, lit = moodAt(manifest.mood, p).key / lit0;
     const cover = Math.min(1, Math.max(0, (100 - top) / 100));
     if (emptiest === null || Math.max(lit, cover) < emptiest.v) emptiest = { v: Math.max(lit, cover), at: `p ${p.toFixed(4)}, seals at ${(lit * 100).toFixed(0)} percent, sheet over ${(cover * 100).toFixed(0)} percent` };
-    if (cover >= DARK_BY && lit > DARK) fails.push(`${layout} p ${p.toFixed(4)}: the seals keep ${(lit * 100).toFixed(0)} percent of their light with the sheet over ${(cover * 100).toFixed(0)} percent of the screen, so its edge cuts across lit rims`);
+    if (cover < 1 && lit < KEPT) fails.push(`${layout} p ${p.toFixed(4)}: the seals are down to ${(lit * 100).toFixed(0)} percent of their light with the sheet over only ${(cover * 100).toFixed(0)} percent of the screen, so the stage empties before the sheet covers the chain`);
+    // The tamper's words drift down 3svh as they fade (css/site.css), so their foot is read with that drift.
+    const m = moodAt(manifest.mood, p), sheetY = H * sheetTop(p, narrow) / 100;
+    for (const k of Object.values(BEAT_KEY)) {
+      const b = m[k] ?? 0;
+      if (b <= SHOWN) continue;
+      const foot = Math.max(...lines[layout][k].map((l) => l[3])) + (k === 'b3' ? (1 - b) * 0.03 * H : 0);
+      if (foot > sheetY - WORDS_CLEAR) fails.push(`${layout} p ${p.toFixed(4)}: the ${k} words still show at ${(b * 100).toFixed(0)} percent with their foot at ${foot.toFixed(0)} px, within ${WORDS_CLEAR} px of the console's sheet, whose edge stands at ${sheetY.toFixed(0)} px`);
+    }
     if (lit < EMPTY && cover < ENTERED) fails.push(`${layout} p ${p.toFixed(4)}: the screen stands empty, the seals at ${(lit * 100).toFixed(0)} percent of their light and the sheet over ${(cover * 100).toFixed(0)} percent of the screen`);
   }
   // At p 1 the stage unpins and scrolls away; whatever the sheet does not cover then passes behind the navigation.
