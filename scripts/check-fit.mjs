@@ -34,7 +34,7 @@ const LINE_N = 13 * +(process.env.LINE_HEIGHT_NARROW ?? 1.3), GAP_N = 0;
 // From round 28 a phone's caption sets the hash it points back to on a line of its own, as a desk's does (css .seal-prev
 // at max-aspect-ratio 3/4), 11 px mono: measured at 390x844 (build/instruments/r28/caps.txt) at 86 px wide, and 101 for
 // entry 4 once NOT REACHED shows; LABEL_W_NARROW may be set to try another width.
-const LABEL_W_NARROW = +(process.env.LABEL_W_NARROW ?? 86), UNREACHED_W_NARROW = 101;
+const LABEL_W_NARROW = +(process.env.LABEL_W_NARROW ?? 86), UNREACHED_W_NARROW = 105; // 104.8 measured at 390x844 from round 31 (build/instruments/r31/caps.txt)
 // From round 27 two captions on one row stand at least LABEL_APART px apart (review 16: at the tamper's framing a phone's
 // columns stand about 120 px apart, and captions carrying the back-link ran into each other). On a phone BROKEN takes a
 // line of its own, so entry 3 runs to four lines once the chain is broken, as entry 4 does with NOT REACHED.
@@ -78,7 +78,7 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
       const [lx, ly] = px(o.position.clone().addScaledVector(camUp, -LABEL_DROP));
-      const broken = (mood.tamper ?? 0) >= 0.5, lines = (narrow ? 3 : 4) + (broken && (n === 4 || n === 3 && narrow) ? 1 : 0); // entry, the rule on a desk, hash, back-link (css .seal-rule, .seal-prev)
+      const broken = (mood.tamper ?? 0) >= 0.5, lines = (narrow ? 3 : 4) + (broken && narrow && (n === 3 || n === 4) ? 1 : 0); // entry, the rule on a desk, hash, back-link (css .seal-rule, .seal-prev); from round 31 NOT REACHED sits inline with entry 4 as BROKEN does with entry 3, and both take a line of their own on a phone
       return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - capW(n, narrow, broken) / 2, lx + capW(n, narrow, broken) / 2, ly, ly + lines * (narrow ? LINE_N : LINE) + (lines - 1) * (narrow ? GAP_N : GAP)] };
     });
     // From round 25 the camera lifts the chain up and out of the console sheet's way (moods rise and riseN, in svh), so
@@ -247,7 +247,7 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
 // the whole screen, the stage's ground turns to the page's own (mood.ground) so the sheet's edge meets no step, and the
 // stage's words leave WORDS_CLEAR px ahead of the sheet's edge (its captions, in the chain's check above, before it):
 // the sheet rises over lit seals and over nothing written.
-const EMPTY = 0.5, ENTERED = 0.1, FALL_MAX = 4, KEPT = 0.9;
+const EMPTY = 0.5, ENTERED = 0.1, FALL_MAX = 4, KEPT = 0.9, HEAD_IN = 0.08;
 const fallRule = css.match(/\+ \.chapter--gate::before \{[^}]*height: (\d+(?:\.\d+)?)svh/);
 const fallH = fallRule ? +fallRule[1] : 0;
 // The sheet is at least as tall as the stretch of stage it lies over, or the stage shows beneath it: round 26's sheet was
@@ -272,6 +272,11 @@ for (const layout of ['wide', 'narrow']) {
       if (foot > sheetY - WORDS_CLEAR) fails.push(`${layout} p ${p.toFixed(4)}: the ${k} words still show at ${(b * 100).toFixed(0)} percent with their foot at ${foot.toFixed(0)} px, within ${WORDS_CLEAR} px of the console's sheet, whose edge stands at ${sheetY.toFixed(0)} px`);
     }
     if (lit < EMPTY && cover < ENTERED) fails.push(`${layout} p ${p.toFixed(4)}: the screen stands empty, the seals at ${(lit * 100).toFixed(0)} percent of their light and the sheet over ${(cover * 100).toFixed(0)} percent of the screen`);
+    // From round 31 every word of the stage is gone before the gate's heading can enter, so two chapters never share a
+    // screen (review 20, finding 1: the tamper's words stood over "Run the gate, then break it" from about p 0.84). The
+    // heading's top sits 112 px under the sheet's edge at 1440x900 and 72 px at 390x844, HEAD_IN of the shorter screen.
+    const said = Object.values(BEAT_KEY).concat('labels').filter((k) => (m[k] ?? 0) > SHOWN);
+    if (cover > HEAD_IN && said.length) fails.push(`${layout} p ${p.toFixed(4)}: the stage's ${said.join(', ')} words still show with the sheet over ${(cover * 100).toFixed(1)} percent of the screen, where the gate's heading enters`);
   }
   // At p 1 the stage unpins and scrolls away; whatever the sheet does not cover then passes behind the navigation.
   const cover1 = Math.min(1, Math.max(0, margin / 100));
@@ -282,6 +287,24 @@ for (const layout of ['wide', 'narrow']) {
   const dim = moodAt(manifest.mood, 1).key / lit0;
   console.log(`${layout}: the sheet (margin -${margin}svh, fall ${fallH}svh) enters at p ${((500 - margin) / 500).toFixed(2)} and covers ${(cover1 * 100).toFixed(0)} percent of the screen as the stage unpins; the seals hold ${(dim * 100).toFixed(0)} percent of their light at p 1; the emptiest frame ${emptiest.at}`);
 }
+// The handoffs. From round 31 no stretch of the stage before the sheet stands with its strongest words (the hero's lines,
+// or any beat's) under half strength for more than TROUGH px of scroll: review 20 (finding 4) read 90 to 110 px of empty
+// or faint copy at each handoff of round 30, whose beats ran out and in over 0.02 of progress each.
+const TROUGH = 30;
+for (const [layout, H] of [['wide', 900], ['narrow', 844]]) {
+  let from = null, longest = 0, at = '';
+  for (let p = 0; p <= 0.8001; p += 0.0005) {
+    const m = moodAt(manifest.mood, p), w = Math.max(m.hero ?? 0, ...Object.values(BEAT_KEY).map((k) => m[k] ?? 0));
+    if (w < 0.5 && p < 0.8) { from ??= p; continue; }
+    if (from === null) continue;
+    const px = (p - from) * 5 * H, here = `p ${from.toFixed(4)} to ${p.toFixed(4)}`;
+    if (px > longest) { longest = px; at = here; }
+    if (px > TROUGH) fails.push(`${layout} ${here}: the stage's words stand under half strength for ${px.toFixed(0)} px of scroll, over the ${TROUGH} px allowed`);
+    from = null;
+  }
+  console.log(`${layout}: the longest handoff under half strength runs ${longest.toFixed(0)} px of scroll (${at})`);
+}
+
 // The deal. From round 25 (review 14, finding 5) the chain fills its frame as it forms. From p 0.47, when seal 1 leaves
 // the centre, until the chain's words leave, the side the row grows into (the right SIDE of a desk's screen, the bottom
 // SIDE of a phone's) never stands without a seal at least half inside it for more than HALF_RUN px of scroll; no two captions start within

@@ -65,7 +65,7 @@ const TURN = { 'face steel': 0.45, 'turned steel': 0.7 }; // the face from round
 // finding 3).
 const TURN_CORE = [0.56, 0.606];
 // From round 27 the hub keeps a fine share of the same lathe grain (HUB_GRAIN of the rings' stretch, faded in clear of the
-// numeral between the HUB_CLEAR radii) and sits between the rings' polish and the bevels' satin (HUB_ROUGH): round 25's
+// numeral between two radii) and sits between the rings' polish and the bevels' satin (HUB_ROUGH): round 25's
 // lapped mirror glared beside the rings and round 26's satin read as putty in a steel ring (reviews 15 and 16, finding 3).
 // Round 28 gave it more of the grain and a little less roughness; review 18 still read a step at the inner groove, the hub
 // a darker insert in the turn (finding 2), so from round 29 the hub carries the rings' whole grain and polish and the
@@ -73,7 +73,11 @@ const TURN_CORE = [0.56, 0.606];
 // glare ridge cut off under ENTRY and a four-lobed pinwheel at the axis (finding 2), so from round 30 the grain tapers
 // over the whole hub, from nothing near the axis to the rings' full grain at the inner groove, and the turned highlight
 // thins out toward the numeral with no edge anywhere on the face.
-const HUB_GRAIN = 1, HUB_CLEAR = [0.1, 0.606], HUB_ROUGH = 0;
+// Review 20 read that taper as two blisters of glare at 12:00 and 6:00 round a duller centre (finding 2): a turned grain
+// on a flat disc always gathers its highlight into cones at the axis. From round 31 the hub inside the inner groove
+// (HUB_EDGE) is brushed straight along the face's own tangent at the rings' whole strength, the way a dial's centre is
+// finished inside a turned ring, so its highlight is one even band that crosses it as the seal turns.
+const HUB_GRAIN = 0.6, HUB_EDGE = 0.606, HUB_ROUGH = 0;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -154,6 +158,8 @@ void main() {`)
 #include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
   {
+    // The face's own straight grain, along its texture's tangent, before the lathe's circles replace it on the rings.
+    vec3 linT = material.anisotropyT, linB = material.anisotropyB;
     vec3 outward = -vViewPosition - vTurnCentre;
     outward -= vTurnAxis * dot(outward, vTurnAxis);
     vec3 around = cross(vTurnAxis, outward);
@@ -166,8 +172,9 @@ void main() {`)
     // Near the centre the lathe's circles grow smaller than the highlight itself, so the grain stops stretching it: the
     // turn fades out inside TURN_CORE of the axis, and its pole no longer pinches a bowtie into the numeral (reviews 7, 9).
     float turned = smoothstep(${TURN_CORE[0].toFixed(3)}, ${TURN_CORE[1].toFixed(3)}, length(outward));
-    float hub = ${HUB_GRAIN.toFixed(2)} * smoothstep(${HUB_CLEAR[0].toFixed(3)}, ${HUB_CLEAR[1].toFixed(3)}, length(outward));
-    material.anisotropy *= mix(hub, 1.0, turned);
+    // Inside the inner groove the hub is brushed straight, at the rings' whole strength and with no ramp across it.
+    if (length(outward) < ${HUB_EDGE.toFixed(3)}) { material.anisotropyT = linT; material.anisotropyB = linB; }
+    material.anisotropy *= mix(${HUB_GRAIN.toFixed(2)}, 1.0, turned);
     // The hub is one steel with the rings, a finer turn under a softer polish (reviews 15 and 16, finding 3).
     material.roughness = mix(max(material.roughness, ${HUB_ROUGH.toFixed(2)}), material.roughness, turned);
     material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));

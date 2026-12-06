@@ -461,7 +461,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .seal-labels li > .mono::before { content: "\A"; white-space: pre; }
   /* BROKEN takes its own line on a phone: inline it made entry 3's caption 128 px, and at the tamper's framing the
      captions of entries 3 and 4 stood 4 px apart (build/instruments/r27/npm-check.txt, before). */
-  .stage.is-broken .seal-broken::before { content: "\A"; white-space: pre; }
+  .stage.is-broken .seal-broken::before, .stage.is-broken .seal-unreached::before { content: "\A"; white-space: pre; }
   /* The wave under entry 3's hash sits close under it, so it clears the back-link's line by the leading (review 18,
      finding 3: at .3em it came within 1 to 2 px of "prev c7984311"). */
   .stage.is-broken .seal-labels li[data-seal-label="3"] .mono { text-underline-offset: .1em; }
@@ -472,11 +472,11 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .chapter--gate { position: relative; z-index: 6; }
 /* The sheet rises over the pinned stage from the bottom, lit chain and all, as the brief's "a sheet over the chain" asks:
    it enters at p 0.8 and covers the whole screen by p 1, so the stage unpins only under it and nothing of the stage
-   passes behind the navigation (review 15, finding 1). Its edge throws a short shadow, not a skirt: round 22's 30svh
-   gradient erased the seals and left their rims floating (review 12). It is at least a screen tall, or the stage shows beneath a
-   short console as it unpins. scripts/check-fit.mjs reads all three figures here. */
+   passes behind the navigation (review 15, finding 1). Its edge throws no shadow: round 22's 30svh gradient erased the
+   seals and left their rims floating (review 12), and round 30's 3svh one drew a dark seam across the screen between two
+   grounds of one colour (review 20, finding 1). It is at least a screen tall, or the stage shows beneath a
+   short console as it unpins. scripts/check-fit.mjs reads both figures here. */
 .stage.is-scroll:not(.is-still) + .chapter--gate { border-top: 0; margin-top: -100svh; min-height: 100svh; }
-.stage.is-scroll:not(.is-still) + .chapter--gate::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 3svh; pointer-events: none; background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / .5)); }
 @media (min-width: 62.01rem) { .chapter--gate .chapter-text { grid-column: 1 / span 4; } }
 .chapter--gate .chapter-text h2 { font-size: clamp(2.25rem, 3.6vw, 3.25rem); }
 
@@ -511,9 +511,10 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .gate-record tr[data-unreached] td[data-decision] { color: var(--ink-2); }
 /* On a wide screen the eight requests stand open beside the verdict; the summary only matters on a phone. */
 @media (min-width: 62.01rem) { .gate-requests > .more > summary { display: none; } }
-/* Seal 4's label says it was never reached once entry 3 breaks. */
+/* Seal 4's label says it was never reached once entry 3 breaks, on the entry's own line as entry 3's BROKEN is (review 20,
+   finding 3: on a fifth line it broke the row of captions). */
 .seal-unreached { display: none; color: var(--ink-2); font-weight: 600; }
-.stage.is-broken .seal-unreached { display: block; }
+.stage.is-broken .seal-unreached { display: inline; }
 .stage.is-broken .seal-labels li[data-seal-label="4"] { color: var(--ink-2); }
 
 /* A phone reads the record as three-line entries, so four of them and the check's answer share one screen (review 4):

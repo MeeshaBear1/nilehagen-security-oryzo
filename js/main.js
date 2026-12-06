@@ -208,8 +208,11 @@ if (!reduce) {
   $$('.diagram path.line:not([stroke-dasharray])').filter((p) => p.getAttribute('d').split('M').length === 2).forEach((p, i) => {
     // A dash of D units in a gap of the line's length plus D, so it enters from before the line's start and leaves past
     // its end; then it rests for the last 30 percent of its period. It travels at 120 units a second, and no faster
-    // than its own length in 1.6 s on the shortest connectors.
-    const D = 24, q = p.cloneNode(), len = p.getTotalLength(), travel = Math.max(1600, (len + 2 * D) / 0.12);
+    // than its own length in 1.6 s on the shortest connectors. From round 31 the dash is 40 units, and a period that
+    // would bring the pulse back within a tenth of where it was 4 s earlier is stretched by a fifth, so two looks 4 s
+    // apart never find every pulse in one place (review 20, finding 5).
+    const D = 40, q = p.cloneNode(), len = p.getTotalLength(), run = Math.max(1600, (len + 2 * D) / 0.12);
+    const turns = (4000 * 0.7) / run, travel = Math.abs(turns - Math.round(turns)) < 0.1 ? run * 1.2 : run;
     q.setAttribute('class', 'pulse'); q.removeAttribute('pathLength'); q.setAttribute('aria-hidden', 'true');
     q.style.strokeDasharray = `${D} ${(len + D).toFixed(1)}`;
     p.after(q);
