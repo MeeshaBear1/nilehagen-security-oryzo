@@ -56,7 +56,7 @@ const SHADE = { nx: 1 / Math.hypot(1, 1.045), nz: 1.045 / Math.hypot(1, 1.045), 
 // How strongly the turned steel stretches its highlight round the axis (three.js anisotropy, 0 to 1). The face and the
 // body were faced and turned on a lathe, so their tool marks run round the axis; the knurl was cut across it, and the
 // engraving was burned into the face by a laser, so neither carries the lathe's grain and both keep a round highlight.
-const TURN = { 'face steel': 0.55, 'turned steel': 0.7 };
+const TURN = { 'face steel': 0.45, 'turned steel': 0.7 }; // the face from round 27 a step milder, so its lobes sit nearer the hub's sheen
 // Inside this radius of the axis (from the first to the second number, in seal units) the grain fades to none. The
 // numeral reaches about 0.21 from the axis, so the face round it is lapped flat and the grain's pole, where a turned
 // highlight pinches to a point, never falls inside the numeral (review 9, finding 2). From round 25 the whole hub inside
@@ -64,7 +64,10 @@ const TURN = { 'face steel': 0.55, 'turned steel': 0.7 };
 // groove, so the turned highlight's cones end at a cut line instead of fading through ENTRY in a dark band (review 14,
 // finding 3).
 const TURN_CORE = [0.56, 0.606];
-const HUB_ROUGH = 0.42; // the lapped hub's satin, the same roughness seal.py gives the bevels (EDGE)
+// From round 27 the hub keeps a fine share of the same lathe grain (HUB_GRAIN of the rings' stretch, faded in clear of the
+// numeral between the HUB_CLEAR radii) and sits between the rings' polish and the bevels' satin (HUB_ROUGH): round 25's
+// lapped mirror glared beside the rings and round 26's satin read as putty in a steel ring (reviews 15 and 16, finding 3).
+const HUB_GRAIN = 0.4, HUB_CLEAR = [0.22, 0.34], HUB_ROUGH = 0.36;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -154,9 +157,9 @@ void main() {`)
     // Near the centre the lathe's circles grow smaller than the highlight itself, so the grain stops stretching it: the
     // turn fades out inside TURN_CORE of the axis, and its pole no longer pinches a bowtie into the numeral (reviews 7, 9).
     float turned = smoothstep(${TURN_CORE[0].toFixed(3)}, ${TURN_CORE[1].toFixed(3)}, length(outward));
-    material.anisotropy *= turned;
-    // From round 26 the lapped hub is a satin finish, rougher than the turned rings, so the key's reflection spreads
-    // across it as a soft sheen instead of a mirror's flat glare beside the rings' lobes (review 15, finding 3).
+    float hub = ${HUB_GRAIN.toFixed(2)} * smoothstep(${HUB_CLEAR[0].toFixed(3)}, ${HUB_CLEAR[1].toFixed(3)}, length(outward));
+    material.anisotropy *= mix(hub, 1.0, turned);
+    // The hub is one steel with the rings, a finer turn under a softer polish (reviews 15 and 16, finding 3).
     material.roughness = mix(max(material.roughness, ${HUB_ROUGH.toFixed(2)}), material.roughness, turned);
     material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
   }
@@ -457,4 +460,6 @@ export function dom(p, mood) {
   if (!beats) return;
   for (const k of ['hero', 'b1', 'b1out', 'b2', 'b3', 'labels', 'mat']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
   beats.classList.toggle('is-broken', (mood.tamper ?? 0) >= 0.5);
+  // The chain's own beat is on screen: a phone's captions carry the back-link only while it is (css .seal-prev).
+  beats.classList.toggle('is-chain', (mood.b2 ?? 0) > 0);
 }

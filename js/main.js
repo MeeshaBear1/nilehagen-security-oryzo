@@ -72,23 +72,26 @@ const chapters = $$('[data-chapter]');
 const links = $$('[data-dock-link]');
 const marks = new Map(links.map((a) => [a.getAttribute('href'), a]));
 if (pillLabel && 'IntersectionObserver' in window) {
-  const io = new IntersectionObserver((entries) => {
-    for (const en of entries) {
-      if (!en.isIntersecting) continue;
-      const name = en.target.dataset.chapter;
-      if (pillLabel.textContent !== name) {
-        if (reduce) pillLabel.textContent = name;
-        else {
-          pillLabel.animate([{ translate: '0 0', opacity: 1 }, { translate: '0 -60%', opacity: 0 }], { duration: 180, easing: 'ease-in' }).onfinish = () => {
-            pillLabel.textContent = name;
-            pillLabel.animate([{ translate: '0 60%', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
-          };
-        }
+  // The label names the last chapter that spans the screen's middle line, read from the page each time, not from the order
+  // the observer reported: the console's sheet lies over the stage's last screen, so both span the middle line there, and
+  // a jump back to the chain left the label on THE GATE (review 16, finding 5).
+  const io = new IntersectionObserver(() => {
+    const mid = innerHeight / 2;
+    const at = chapters.filter((c) => { const r = c.getBoundingClientRect(); return r.top <= mid && r.bottom > mid; }).pop();
+    if (!at) return;
+    const name = at.dataset.chapter;
+    if (pillLabel.textContent !== name) {
+      if (reduce) pillLabel.textContent = name;
+      else {
+        pillLabel.animate([{ translate: '0 0', opacity: 1 }, { translate: '0 -60%', opacity: 0 }], { duration: 180, easing: 'ease-in' }).onfinish = () => {
+          pillLabel.textContent = name;
+          pillLabel.animate([{ translate: '0 60%', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+        };
       }
-      links.forEach((a) => a.removeAttribute('aria-current'));
-      const key = ['The Gate', 'The Controls', 'The Proof', 'The Terms', 'Talk to Nile'].indexOf(name);
-      if (key >= 0) links[key]?.setAttribute('aria-current', 'true');
     }
+    links.forEach((a) => a.removeAttribute('aria-current'));
+    const key = ['The Gate', 'The Controls', 'The Proof', 'The Terms', 'Talk to Nile'].indexOf(name);
+    if (key >= 0) links[key]?.setAttribute('aria-current', 'true');
   }, { rootMargin: '-50% 0px -50% 0px' });
   chapters.forEach((c) => io.observe(c));
 }

@@ -14,7 +14,7 @@
 // falls, or the words would rise while still whole.
 // Third, from round 26, the console's sheet rises over the pinned stage and covers the whole screen by p 1, under a
 // fall of FALL_MAX svh or less, and from round 24 no frame from p 0.8 stands with the seals under half their light while
-// the sheet covers under half the screen. The sheet's top stands at 600svh less its margin-top in css/site.css.
+// the sheet shows on under a tenth of the screen (round 27). The sheet's top stands at 600svh less its margin-top in css/site.css.
 //   CSS=<file> reads another stylesheet, so a sheet that rises too soon can be shown failing.
 //   MANIFEST=<file> node scripts/check-fit.mjs checks another manifest, so a failing one can be shown failing;
 //   LINES=<file> swaps the measured lines the same way, so a stale measure can be shown failing.
@@ -25,6 +25,19 @@ import { cameraAt, trackAt, moodAt, pick } from '../src/fathom/stage.js';
 const manifest = JSON.parse(readFileSync(process.env.MANIFEST ?? new URL('../media/seal/stage.json', import.meta.url)));
 const R = 1, T = 0.3, LABEL_DROP = 1.18;           // seal radius and thickness; scene.js hangs each label 1.18 units below
 const LINE = 13 * 1.55, GAP = 2, LABEL_W = 130;    // css/site.css: .seal-labels li, 13 px at line-height 1.55
+// From round 27 a phone's caption sets its hash and the hash it points back to on one line, 11 px mono, measured at 125 px with an arrow for the word prev
+// wide (css .seal-labels at max-aspect-ratio 3/4); LABEL_W_NARROW may be set to try another width.
+const LABEL_W_NARROW = +(process.env.LABEL_W_NARROW ?? 130);
+const css = readFileSync(process.env.CSS ?? new URL('../css/site.css', import.meta.url), 'utf8');
+// From round 27 two captions on one row stand at least LABEL_APART px apart (review 16: at the tamper's framing a phone's
+// columns stand about 120 px apart, and captions carrying the back-link ran into each other). Once the chain's words have
+// left (mood b2 at 0) a phone's caption may let the back-link stand down (css .stage:not(.is-chain) .seal-prev), and then
+// it is as wide as its own lines, measured at 390x844 (r27/caps2): 61 to 64 px, and 101 for entry 4 with NOT REACHED.
+// BROKEN takes a line of its own there, so entry 3 runs to three lines once the chain is broken.
+const LABEL_APART = 8, BARE_W_NARROW = 66;
+const prevStandsDown = /\.stage:not\(\.is-chain\) \.seal-labels \.seal-prev \{ display: none; \}/.test(css);
+const capW = (n, narrow, broken, chain) => !narrow ? LABEL_W : chain || !prevStandsDown ? LABEL_W_NARROW
+  : broken && n === 4 ? 101 : BARE_W_NARROW;
 const CLEAR = 20, EDGE = 8;                         // the clearance asked for, and the margin to the viewport's edge
 const fails = [];
 
@@ -56,8 +69,8 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
       const [lx, ly] = px(o.position.clone().addScaledVector(camUp, -LABEL_DROP));
-      const broken = (mood.tamper ?? 0) >= 0.5, lines = (n === 4 && broken ? 3 : 2) + (narrow ? 0 : 1); // a desk's captions add the back-link (css .seal-prev)
-      return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - LABEL_W / 2, lx + LABEL_W / 2, ly, ly + lines * LINE + (lines - 1) * GAP] };
+      const chain = (mood.b2 ?? 0) > 0, broken = (mood.tamper ?? 0) >= 0.5, lines = (broken && (n === 4 || n === 3 && narrow) ? 3 : 2) + (narrow ? 0 : 1); // a desk's captions add the back-link (css .seal-prev)
+      return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - capW(n, narrow, broken, chain) / 2, lx + capW(n, narrow, broken, chain) / 2, ly, ly + lines * LINE + (lines - 1) * GAP] };
     });
     // From round 25 the camera lifts the chain up and out of the console sheet's way (moods rise and riseN, in svh), so
     // once the lift has begun a seal may leave through the top of the frame, under the navigation's band.
@@ -78,6 +91,13 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         if (gap < worst) { worst = gap; at = `${layout} p ${p.toFixed(3)}: label ${s.n} to seal ${o.n}`; }
         if (gap < CLEAR) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n} sits ${gap.toFixed(1)} px from seal ${o.n}'s rim, under the ${CLEAR} px asked for`);
       }
+    }
+    const shown = seals.filter((s) => s.on);
+    for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
+      const [a0, a1, ay0, ay1] = shown[i].label, [b0, b1, by0, by1] = shown[j].label;
+      if (ay1 <= by0 || by1 <= ay0) continue; // on different rows
+      const apart = Math.max(b0 - a1, a0 - b1);
+      if (apart < LABEL_APART) fails.push(`${layout} p ${p.toFixed(3)}: captions ${shown[i].n} and ${shown[j].n} stand ${apart.toFixed(1)} px apart, under the ${LABEL_APART} px asked for`);
     }
   }
   if (!checked) fails.push(`${layout}: no frame of the chain was checked; the labels never show`);
@@ -109,7 +129,6 @@ const gapTo = (poly, [l, t, r, b]) => {
   if (poly.some(([x, y]) => x > l && x < r && y > t && y < b) || [[l, t], [r, t], [r, b], [l, b]].some((c) => inside(poly, c))) return -1;
   return Math.min(...poly.map(([x, y]) => Math.hypot(Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - b))));
 };
-const css = readFileSync(process.env.CSS ?? new URL('../css/site.css', import.meta.url), 'utf8');
 // The phone's rise for the turn's headline, as a share of the screen's height, read from the rule that moves it.
 const riseRule = css.match(/--b1out, 0\) \* -(\d+(?:\.\d+)?)svh/);
 if (!riseRule) fails.push('css/site.css: no rise found for the turn\'s headline on the b1out mood');
@@ -162,14 +181,17 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
 // (review 15, finding 1: round 25's lift carried them up into the band's edge, and the sheet never covered the chain).
 // That replaces round 25's rule that the fall stays clear of every lit seal, which came from review 12's 30svh gradient
 // that erased the seals and left their rims floating; the sheet's edge is now a short shadow, not a skirt.
-const EMPTY = 0.5, FALL_MAX = 4;
+// From round 27 the stage may go dark once the sheet has entered (review 16, finding 1: the sheet's edge cut across
+// lit seals at p 0.9 and asked for the stage to fade ahead of it), so a frame is empty when the seals are under half
+// their light and the sheet shows on under ENTERED of the screen: review 13's black frames had no sheet on screen at all.
+const EMPTY = 0.5, ENTERED = 0.1, FALL_MAX = 4;
 const margins = [...css.matchAll(/\+ \.chapter--gate \{[^}]*margin-top: -(\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
 const fallRule = css.match(/\+ \.chapter--gate::before \{[^}]*height: (\d+(?:\.\d+)?)svh/);
 const fallH = fallRule ? +fallRule[1] : 0;
 // The sheet is at least as tall as the stretch of stage it lies over, or the stage shows beneath it: round 26's sheet was
 // about 785 px tall at 1440x900 after a break, and the captions stood under the console as the stage unpinned.
 const heights = [...css.matchAll(/\+ \.chapter--gate \{[^}]*min-height: (\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
-const lit0 = moodAt(manifest.mood, 0.8).key; // the broken chain's light, while it stands
+const lit0 = moodAt(manifest.mood, 0.75).key; // the broken chain's light, while it stands (round 27: held from 0.70 to 0.785)
 if (fallH > FALL_MAX) fails.push(`css/site.css: the sheet's fall is ${fallH}svh deep, over the ${FALL_MAX}svh shadow asked for; a deeper skirt erases the seals and leaves their rims floating (review 12)`);
 for (const layout of ['wide', 'narrow']) {
   const narrow = layout === 'narrow', margin = (narrow ? margins[1] ?? margins[0] : margins[0]) ?? 0;
@@ -178,14 +200,14 @@ for (const layout of ['wide', 'narrow']) {
     const top = 600 - margin - 500 * p, lit = moodAt(manifest.mood, p).key / lit0;
     const cover = Math.min(1, Math.max(0, (100 - top) / 100));
     if (emptiest === null || Math.max(lit, cover) < emptiest.v) emptiest = { v: Math.max(lit, cover), at: `p ${p.toFixed(4)}, seals at ${(lit * 100).toFixed(0)} percent, sheet over ${(cover * 100).toFixed(0)} percent` };
-    if (lit < EMPTY && cover < EMPTY) fails.push(`${layout} p ${p.toFixed(4)}: the screen stands empty, the seals at ${(lit * 100).toFixed(0)} percent of their light and the sheet over ${(cover * 100).toFixed(0)} percent of the screen`);
+    if (lit < EMPTY && cover < ENTERED) fails.push(`${layout} p ${p.toFixed(4)}: the screen stands empty, the seals at ${(lit * 100).toFixed(0)} percent of their light and the sheet over ${(cover * 100).toFixed(0)} percent of the screen`);
   }
   // At p 1 the stage unpins and scrolls away; whatever the sheet does not cover then passes behind the navigation.
   const cover1 = Math.min(1, Math.max(0, margin / 100));
   if (cover1 < 1) fails.push(`${layout}: the stage unpins at p 1 with the sheet over ${(cover1 * 100).toFixed(0)} percent of the screen (margin -${margin}svh), so the rest of the stage passes behind the navigation`);
   const minH = (narrow ? heights[1] ?? heights[0] : heights[0]) ?? 0;
   if (minH < margin) fails.push(`${layout}: the sheet lies over ${margin}svh of the stage but is held only ${minH}svh tall (css min-height), so when its content is shorter the stage shows beneath it as it unpins`);
-  // The stage keeps the broken chain's light while the sheet covers it.
+  // How much of the broken chain's light the stage keeps as it unpins (from round 27 it dims ahead of the sheet).
   const dim = moodAt(manifest.mood, 1).key / lit0;
   console.log(`${layout}: the sheet (margin -${margin}svh, fall ${fallH}svh) enters at p ${((500 - margin) / 500).toFixed(2)} and covers ${(cover1 * 100).toFixed(0)} percent of the screen as the stage unpins; the seals hold ${(dim * 100).toFixed(0)} percent of their light at p 1; the emptiest frame ${emptiest.at}`);
 }

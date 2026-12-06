@@ -39,8 +39,8 @@ const first = await shoot(browser, 1440, 900, 2, 0);
 await sharp(first).webp({ quality: 82 }).toFile(out('seal-2880.webp'));
 await sharp(first).resize(1440).webp({ quality: 82 }).toFile(out('seal-1440.webp'));
 await sharp(await shoot(browser, 390, 844, 3, 0)).webp({ quality: 80 }).toFile(out('seal-phone.webp'));
-// 0.85: the tamper has settled (0.83), the chain has not begun to go dark (0.86) and the console sheet is below the frame.
-const chain = await shoot(browser, 1440, 900, 2, 0.85);
+// 0.77: from round 27 the tamper has settled (0.76), the chain has not begun to go dark (0.785) and the console sheet is below the frame (0.8).
+const chain = await shoot(browser, 1440, 900, 2, 0.77);
 await sharp(chain).webp({ quality: 82 }).toFile(out('seal-chain-2880.webp'));
 await sharp(chain).resize(1440).webp({ quality: 82 }).toFile(out('seal-chain-1440.webp'));
 await browser.close();
