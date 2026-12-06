@@ -58,8 +58,7 @@ function chrome() {
   // Past the first screen a shade sits behind the top bar, so nothing reads through its words (css: .is-scrolled).
   document.documentElement.classList.toggle('is-scrolled', closed);
   // Once the console sheet reaches the top, the shade becomes a solid band and the daylight falls on the chapters (css:
-  // .is-banded). The band comes on sooner, as the camera starts to lift the chain away (.is-lifting, set by the stage's
-  // own timeline in src/seal/scene.js), so nothing climbs behind bare links; the daylight still waits for the sheet.
+  // .is-banded). The sheet covers the pinned stage before it unpins, so nothing of the stage passes behind the band.
   const sheet = gateSheet?.getBoundingClientRect();
   document.documentElement.classList.toggle('is-banded', (sheet?.top ?? Infinity) < 76);
   // The sheet's own daylight is drawn only while the sheet is on screen (css: .is-sheet .sky).

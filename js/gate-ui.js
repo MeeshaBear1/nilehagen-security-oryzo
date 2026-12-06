@@ -36,7 +36,7 @@ export async function mountGate(root) {
   algOut.textContent = signer.alg;
   // Each cell carries its column's name from the header row, so a phone can show a row as a labelled card.
   const heads = [...root.querySelectorAll('[data-gate-record] thead th')].map((th) => th.textContent.trim());
-  // The eight requests stand open on a wide screen; on a phone they fold under "Pick another".
+  // The eight requests stand open on a wide screen; on a phone they fold under "Pick another request".
   const pick = list.closest('details');
   if (pick && matchMedia('(max-width: 62rem)').matches) pick.open = false;
 
@@ -160,7 +160,8 @@ export async function mountGate(root) {
     // The check stops at the first broken entry, so nothing after it was read.
     body.querySelectorAll('tr').forEach((r) => { if (+r.dataset.seq > broken.seq) r.dataset.unreached = 'true'; });
     showBroken(broken);
-    say('Start Over restores the record, or pick another request.', 'fail');
+    // The line names the break as well as the way back: on a phone the banner may stand above the screen (review 15).
+    say(`Broken at entry ${broken.seq}. Start Over restores it, or pick another request.`, 'fail');
   });
 
   $(root, '[data-gate-download]').addEventListener('click', async () => {

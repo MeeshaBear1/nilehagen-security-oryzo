@@ -12,12 +12,9 @@
 // stylesheet), on the b1out mood (its lines in the top half of the phone's screen; its body stands at the foot and fades in place), and the
 // chain's words come up from 4svh low, so the model below moves them the same way. b1out must climb exactly as b1
 // falls, or the words would rise while still whole.
-// Third, from round 23, no lit seal meets the sheet's fall (review 12, finding 4: four rim crescents above the fall at
-// p 0.95). The sheet's top stands at 600svh less its margin-top in css/site.css, its fall reaches 30svh above that, and
-// progress is scroll over 500svh, so the fall's top sits at 600 - margin - fall - 500p svh from the top of the screen. Any seal
-// whose outline reaches below it must have its key light at FALL_DARK of its strength at p 0.8, while the broken chain
-// stands lit, or less. From round 24 the sheet starts where the stage ends with no fall, and a fourth rule holds that no
-// frame from p 0.8 stands with the seals under half their light while the sheet covers under half the screen.
+// Third, from round 26, the console's sheet rises over the pinned stage and covers the whole screen by p 1, under a
+// fall of FALL_MAX svh or less, and from round 24 no frame from p 0.8 stands with the seals under half their light while
+// the sheet covers under half the screen. The sheet's top stands at 600svh less its margin-top in css/site.css.
 //   CSS=<file> reads another stylesheet, so a sheet that rises too soon can be shown failing.
 //   MANIFEST=<file> node scripts/check-fit.mjs checks another manifest, so a failing one can be shown failing;
 //   LINES=<file> swaps the measured lines the same way, so a stale measure can be shown failing.
@@ -59,7 +56,7 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
       const [lx, ly] = px(o.position.clone().addScaledVector(camUp, -LABEL_DROP));
-      const broken = (mood.tamper ?? 0) >= 0.5, lines = n === 4 && broken ? 3 : 2;
+      const broken = (mood.tamper ?? 0) >= 0.5, lines = (n === 4 && broken ? 3 : 2) + (narrow ? 0 : 1); // a desk's captions add the back-link (css .seal-prev)
       return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - LABEL_W / 2, lx + LABEL_W / 2, ly, ly + lines * LINE + (lines - 1) * GAP] };
     });
     // From round 25 the camera lifts the chain up and out of the console sheet's way (moods rise and riseN, in svh), so
@@ -160,46 +157,37 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
 // stage ends, at 600svh. From round 24 a second rule rides here: no frame stands with the seals under half their light
 // while the sheet covers under half the screen (review 13, finding 3: round 23's seals went dark at p 0.9 with the sheet
 // still below the screen, about 500 px of black).
-// From round 25 the sheet rises over the stage again (review 14, finding 1: the brief puts the gate in "a sheet over the
-// chain"), and every lit seal and every shown label stays SHEET_CLEAR px above the fall's top while the camera lifts
-// the chain out of its way.
-const FALL_DARK = 0.1, EMPTY = 0.5, SHEET_CLEAR = 16;
+// From round 26 the sheet rises over the pinned stage from the bottom and covers the whole screen by p 1, so the stage
+// unpins only under it and nothing of the stage (its words, its seals, its captions) ever passes behind the navigation
+// (review 15, finding 1: round 25's lift carried them up into the band's edge, and the sheet never covered the chain).
+// That replaces round 25's rule that the fall stays clear of every lit seal, which came from review 12's 30svh gradient
+// that erased the seals and left their rims floating; the sheet's edge is now a short shadow, not a skirt.
+const EMPTY = 0.5, FALL_MAX = 4;
 const margins = [...css.matchAll(/\+ \.chapter--gate \{[^}]*margin-top: -(\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
 const fallRule = css.match(/\+ \.chapter--gate::before \{[^}]*height: (\d+(?:\.\d+)?)svh/);
 const fallH = fallRule ? +fallRule[1] : 0;
+// The sheet is at least as tall as the stretch of stage it lies over, or the stage shows beneath it: round 26's sheet was
+// about 785 px tall at 1440x900 after a break, and the captions stood under the console as the stage unpinned.
+const heights = [...css.matchAll(/\+ \.chapter--gate \{[^}]*min-height: (\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
 const lit0 = moodAt(manifest.mood, 0.8).key; // the broken chain's light, while it stands
-for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
+if (fallH > FALL_MAX) fails.push(`css/site.css: the sheet's fall is ${fallH}svh deep, over the ${FALL_MAX}svh shadow asked for; a deeper skirt erases the seals and leaves their rims floating (review 12)`);
+for (const layout of ['wide', 'narrow']) {
   const narrow = layout === 'narrow', margin = (narrow ? margins[1] ?? margins[0] : margins[0]) ?? 0;
-  const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 500);
-  cam.up.set(...manifest.up);
-  let first = null, emptiest = null;
+  let emptiest = null;
   for (let p = 0.8; p <= 1.0001; p += 0.0025) {
-    const top = 600 - margin - 500 * p, fall = (top - fallH) / 100 * H, lit = moodAt(manifest.mood, p).key / lit0;
+    const top = 600 - margin - 500 * p, lit = moodAt(manifest.mood, p).key / lit0;
     const cover = Math.min(1, Math.max(0, (100 - top) / 100));
     if (emptiest === null || Math.max(lit, cover) < emptiest.v) emptiest = { v: Math.max(lit, cover), at: `p ${p.toFixed(4)}, seals at ${(lit * 100).toFixed(0)} percent, sheet over ${(cover * 100).toFixed(0)} percent` };
     if (lit < EMPTY && cover < EMPTY) fails.push(`${layout} p ${p.toFixed(4)}: the screen stands empty, the seals at ${(lit * 100).toFixed(0)} percent of their light and the sheet over ${(cover * 100).toFixed(0)} percent of the screen`);
-    const c = cameraAt(pick(manifest.camera, narrow), p);
-    cam.position.set(...c.pos); cam.fov = c.fov; cam.lookAt(...c.target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), broken = (moodAt(manifest.mood, p).tamper ?? 0) >= 0.5;
-    for (const n of [1, 2, 3, 4]) {
-      const tr = trackAt(pick(manifest.tracks[`seal-${n}-pivot`], narrow), p);
-      const o = new THREE.Object3D(); o.position.set(...tr.pos); o.rotation.set(...tr.rot.map((d) => d * Math.PI / 180)); o.updateMatrixWorld();
-      if (labelOn(n, p, narrow)) {
-        const a = o.position.clone().addScaledVector(camUp, -LABEL_DROP).project(cam), lines = n === 4 && broken ? 3 : 2;
-        const ly0 = (1 - a.y) / 2 * H, ly1 = ly0 + lines * LINE + (lines - 1) * GAP;
-        if (ly0 < H && ly1 > fall - SHEET_CLEAR) fails.push(`${layout} p ${p.toFixed(4)}: label ${n} (${ly0.toFixed(0)}..${ly1.toFixed(0)} px) reaches the sheet's fall (top at ${fall.toFixed(0)} px, margin -${margin}svh, fall ${fallH}svh), under the ${SHEET_CLEAR} px asked for`);
-      }
-      let y0 = Infinity, y1 = -Infinity;
-      for (let i = 0; i < 360; i += 6) for (const y of [-T / 2, T / 2]) {
-        const q = new THREE.Vector3(R * Math.sin(i * Math.PI / 180), y, R * Math.cos(i * Math.PI / 180)).applyMatrix4(o.matrixWorld).project(cam);
-        const sy = (1 - q.y) / 2 * H; y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
-      }
-      if (y0 >= H || y1 <= fall - SHEET_CLEAR) continue;
-      if (first === null) first = `p ${p.toFixed(4)}, seal ${n} at ${(lit * 100).toFixed(0)} percent of its light`;
-      if (lit > FALL_DARK) fails.push(`${layout} p ${p.toFixed(4)}: the sheet's fall (top at ${fall.toFixed(0)} px, margin -${margin}svh) meets seal ${n} (${y0.toFixed(0)}..${y1.toFixed(0)} px) at ${(lit * 100).toFixed(0)} percent of its light`);
-    }
   }
-  console.log(`${layout}: the sheet (margin -${margin}svh, fall ${fallH}svh) first meets a seal at ${first ?? 'no point before p 1'}; the emptiest frame ${emptiest.at}`);
+  // At p 1 the stage unpins and scrolls away; whatever the sheet does not cover then passes behind the navigation.
+  const cover1 = Math.min(1, Math.max(0, margin / 100));
+  if (cover1 < 1) fails.push(`${layout}: the stage unpins at p 1 with the sheet over ${(cover1 * 100).toFixed(0)} percent of the screen (margin -${margin}svh), so the rest of the stage passes behind the navigation`);
+  const minH = (narrow ? heights[1] ?? heights[0] : heights[0]) ?? 0;
+  if (minH < margin) fails.push(`${layout}: the sheet lies over ${margin}svh of the stage but is held only ${minH}svh tall (css min-height), so when its content is shorter the stage shows beneath it as it unpins`);
+  // The stage keeps the broken chain's light while the sheet covers it.
+  const dim = moodAt(manifest.mood, 1).key / lit0;
+  console.log(`${layout}: the sheet (margin -${margin}svh, fall ${fallH}svh) enters at p ${((500 - margin) / 500).toFixed(2)} and covers ${(cover1 * 100).toFixed(0)} percent of the screen as the stage unpins; the seals hold ${(dim * 100).toFixed(0)} percent of their light at p 1; the emptiest frame ${emptiest.at}`);
 }
 // The deal. From round 25 (review 14, finding 5) the chain fills its frame as it forms. From p 0.47, when seal 1 leaves
 // the centre, until the chain's words leave, the side the row grows into (the right SIDE of a desk's screen, the bottom
@@ -245,4 +233,4 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
   console.log(`${layout}: the ${half} stands empty at most ${longest.toFixed(0)} px of scroll while the chain forms; captions start at ${at.join(', ')}`);
 }
 if (fails.length) { for (const f of [...new Set(fails)].slice(0, 40)) console.error('FAIL', f); process.exit(1); }
-console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim, every seal at least ${WORDS_CLEAR} px from the words beside it, no lit seal and no shown label comes within ${SHEET_CLEAR} px of the sheet's fall, no frame stands empty, the chain fills its frame as it forms and each caption arrives with its own seal`);
+console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim, every seal at least ${WORDS_CLEAR} px from the words beside it, the sheet covers the stage before it unpins, no frame stands empty, the chain fills its frame as it forms and each caption arrives with its own seal`);

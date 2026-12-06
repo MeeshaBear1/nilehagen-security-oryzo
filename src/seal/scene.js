@@ -64,6 +64,7 @@ const TURN = { 'face steel': 0.55, 'turned steel': 0.7 };
 // groove, so the turned highlight's cones end at a cut line instead of fading through ENTRY in a dark band (review 14,
 // finding 3).
 const TURN_CORE = [0.56, 0.606];
+const HUB_ROUGH = 0.42; // the lapped hub's satin, the same roughness seal.py gives the bevels (EDGE)
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -152,7 +153,11 @@ void main() {`)
     }
     // Near the centre the lathe's circles grow smaller than the highlight itself, so the grain stops stretching it: the
     // turn fades out inside TURN_CORE of the axis, and its pole no longer pinches a bowtie into the numeral (reviews 7, 9).
-    material.anisotropy *= smoothstep(${TURN_CORE[0].toFixed(3)}, ${TURN_CORE[1].toFixed(3)}, length(outward));
+    float turned = smoothstep(${TURN_CORE[0].toFixed(3)}, ${TURN_CORE[1].toFixed(3)}, length(outward));
+    material.anisotropy *= turned;
+    // From round 26 the lapped hub is a satin finish, rougher than the turned rings, so the key's reflection spreads
+    // across it as a soft sheen instead of a mirror's flat glare beside the rings' lobes (review 15, finding 3).
+    material.roughness = mix(max(material.roughness, ${HUB_ROUGH.toFixed(2)}), material.roughness, turned);
     material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
   }
 #endif`)
@@ -451,10 +456,5 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
 export function dom(p, mood) {
   if (!beats) return;
   for (const k of ['hero', 'b1', 'b1out', 'b2', 'b3', 'labels', 'mat']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
-  // From p 0.85 the camera lifts the chain out of the console sheet's way, and the words climb with it (svh).
-  beats.style.setProperty('--rise', (mood.rise ?? 0).toFixed(3));
-  beats.style.setProperty('--rise-n', (mood.riseN ?? 0).toFixed(3));
-  // Once the chain starts to leave, the navigation stands on its band, so nothing climbs behind bare links (css).
-  document.documentElement.classList.toggle('is-lifting', (mood.rise ?? 0) > 0 || (mood.riseN ?? 0) > 0);
   beats.classList.toggle('is-broken', (mood.tamper ?? 0) >= 0.5);
 }
