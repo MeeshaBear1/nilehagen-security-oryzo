@@ -139,7 +139,7 @@ if (!reduce) {
   const reveal = (el) => {
     const lines = $$('.line', el);
     lines.forEach((l, i) => {
-      const a = l.animate([{ translate: '0 105%' }, { translate: '0 0' }], { duration: 900, easing: EASE, delay: i * 80, fill: 'backwards' });
+      const a = l.animate([{ translate: '0 125%' }, { translate: '0 0' }], { duration: 900, easing: EASE, delay: i * 80, fill: 'backwards' });
       a.onfinish = () => l.classList.remove('is-armed');
       l.classList.remove('is-armed');
     });
@@ -148,10 +148,10 @@ if (!reduce) {
   const arm = () => document.fonts.ready.then(() => {
     const io = new IntersectionObserver((entries) => {
       for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); reveal(en.target); }
-    // From round 28 a heading starts to rise a tenth of a screen before it enters, so its lines are up by the time the
-    // reader meets them; round 27 waited until it stood 12 percent inside, and the strips caught a blank heading over
-    // body copy already on screen (review 17, finding 1).
-    }, { rootMargin: '0px 0px 10% 0px' });
+    // A heading starts to rise three tenths of a screen before it enters, so its lines are up by the time the reader
+    // meets them: round 27 waited until it stood 12 percent inside and round 28 started a tenth below, and the strips
+    // still caught a heading's second line unrisen as it entered (reviews 17 and 18, finding 1).
+    }, { rootMargin: '0px 0px 30% 0px' });
     targets.forEach((t) => { split(t); io.observe(t); });
   });
   arm();

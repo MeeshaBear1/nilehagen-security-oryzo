@@ -132,6 +132,22 @@ const WORDLESS = 45, WHOLE = 0.95;
   if (longest > WORDLESS) fails.push(`the stage shows no words for ${longest.toFixed(0)} px of scroll before p ${longAt.toFixed(4)}, over the ${WORDLESS} px allowed between beats`);
   const whole = flip === null ? null : moodAt(manifest.mood, flip).b3 ?? 0;
   if (whole !== null && whole < WHOLE) fails.push(`the chain breaks at p ${flip.toFixed(4)} with the tamper's words at ${(whole * 100).toFixed(0)} percent, under the ${WHOLE * 100} asked for`);
+  // From round 29 the lines that name the break follow the scroll, not a clock (review 18, finding 4: a 0.4 s fade left
+  // them blank under a caption already reading BROKEN). Their opacity must be read from --tamper with no transition, and
+  // be at WHOLE by the scroll position where entry 3 turns (tamper 0.5, when the caption reads BROKEN), so no frame
+  // shows the caption over a blank column.
+  const rule = css.match(/\.beat\[data-beat="tamper"\] \.is-fail \{([^}]*)\}/g)?.join(' ') ?? '';
+  const k = rule.match(/\(var\(--tamper, 0\) - (0?\.\d+)\) \* (\d+(?:\.\d+)?)/);
+  if (!k || /transition/.test(rule)) fails.push(`css/site.css: the tamper's lines that name the break are not tied to --tamper without a transition, so a fast scroll shows BROKEN over a blank column`);
+  else {
+    let at = null;
+    for (let p = 0; p <= 1.0001; p += 0.0005) if ((moodAt(manifest.mood, p).tamper ?? 0) >= 0.5) { at = p; break; }
+    const shown = Math.min(1, Math.max(0, (0.5 - +k[1]) * +k[2]));
+    if (shown < WHOLE) fails.push(`the lines that name the break are at ${(shown * 100).toFixed(0)} percent when entry 3 turns at p ${at?.toFixed(4)}, under the ${WHOLE * 100} asked for`);
+    let from = null;
+    for (let p = 0; p <= 1.0001; p += 0.0005) if (((moodAt(manifest.mood, p).tamper ?? 0) - +k[1]) * +k[2] > 0) { from = p; break; }
+    console.log(`words: the lines that name the break come in from p ${from?.toFixed(4)} and stand at ${(shown * 100).toFixed(0)} percent when entry 3 turns at p ${at?.toFixed(4)}`);
+  }
   console.log(`words: the longest stretch between beats ${longest.toFixed(0)} px of scroll; the chain breaks at p ${flip?.toFixed(4)} with the tamper's words at ${whole === null ? 'n/a' : `${(whole * 100).toFixed(0)} percent`}`);
 }
 // A seal's outline on screen: the convex hull of both faces' rims, projected.

@@ -80,10 +80,11 @@ p { margin: 0; max-width: 62ch; text-wrap: pretty; hyphens: manual; }
 /* Item 5: a shade sits behind the top bar from the first screen on, so the links hold 4.5:1 over the mat's bright grid and
    no line reads through them once the page scrolls; under the console it is a band. */
 body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; height: 6.5rem; pointer-events: none; background: linear-gradient(180deg, rgb(0 9 12 / .88) 0, rgb(0 9 12 / .62) 45%, rgb(0 9 12 / 0) 100%); }
-/* From round 27 the band's foot is a feather, not a line (review 16, finding 1). From round 28 the band is colour alone:
-   it stands at 94 percent behind the links and falls away over its last 3.25rem, with no blur, since round 27's blur
-   ended in a seam of its own about 56 px down that cut the text passing under it (review 17, finding 1). */
-.is-banded body::before { height: calc(var(--s4) * 2 + 6rem); background: linear-gradient(180deg, color-mix(in srgb, var(--ground-2) 94%, transparent) 0, color-mix(in srgb, var(--ground-2) 94%, transparent) calc(100% - 3.25rem), color-mix(in srgb, var(--ground-2) 42%, transparent) calc(100% - 1.6rem), color-mix(in srgb, var(--ground-2) 0%, transparent) 100%); }
+/* Under the console the band is a solid bar the height of the masthead's row, opaque, with a hairline under it, so what
+   scrolls beneath it is hidden whole. Rounds 27 and 28 feathered its foot, first with a blur and then with colour alone,
+   and each time the text passing through the feather showed through the links or dimmed in it (reviews 17 and 18,
+   finding 1). It ends at 76 px, the line js/main.js uses to call the band. */
+.is-banded body::before { height: calc(var(--s4) * 2 + 2.75rem); background: var(--ground-2); box-shadow: 0 1px 0 var(--rule); }
 @media (prefers-reduced-motion: no-preference) { body::before { transition: opacity .3s var(--ease-out), height .3s var(--ease-out); } }
 /* The window's light on its own clock, below the seal. The broken cloud that crosses the seal's window crosses the page
    too: soft bands of daylight drift over the chapters from the upper left, one band every --sky-period, and where a
@@ -281,9 +282,11 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 }
 
 /* ---------- Line reveal and scroll states: set by script only, so the markup is final without it ---------- */
-.line-mask { display: block; overflow: clip; }
+/* The mask reaches a sixth of an em below its line, so a descender is never cut at the mask's foot; the line waits a
+   quarter further down to stay hidden in it (review 18, finding 1: "Every red flag" lost the tail of its y). */
+.line-mask { display: block; overflow: clip; padding-bottom: .16em; margin-bottom: -.16em; }
 .line-mask > .line { display: block; }
-.line-mask > .line.is-armed { translate: 0 105%; }
+.line-mask > .line.is-armed { translate: 0 125%; }
 .work-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(16rem, 1fr); }
 
 @view-transition { navigation: auto; }
@@ -423,8 +426,10 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 @media (max-aspect-ratio: 3/4) { .stage.is-scroll:not(.is-still) .beat[data-beat="turn"]::before { background: linear-gradient(180deg, rgb(2 10 8 / .92) 0, rgb(2 10 8 / .8) 22%, rgb(2 10 8 / 0) 40%, rgb(2 10 8 / 0) 64%, rgb(2 10 8 / .86) 100%); } }
 .stage.is-scroll:not(.is-still) .beat[data-beat="chain"] { --b: var(--b2); align-content: start; }
 .stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] { --b: var(--b3); align-content: start; translate: 0 calc((1 - var(--b, 0)) * 3svh); }
-.stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] .is-fail { opacity: 0; }
-.stage.is-scroll.is-broken:not(.is-still) .beat[data-beat="tamper"] .is-fail { opacity: 1; transition: opacity .4s var(--ease-out); }
+/* The lines that name the break follow the scroll into the break itself (--tamper, from 0.44 to whole at 0.5, the moment
+   entry 3 turns and its caption reads BROKEN), where a 0.4 s fade after it left them blank under that caption (review 18,
+   finding 4). scripts/check-fit.mjs reads the figures here. */
+.stage.is-scroll:not(.is-still) .beat[data-beat="tamper"] .is-fail { opacity: clamp(0, (var(--tamper, 0) - .44) * 17, 1); }
 .stage.is-scroll:not(.is-still) .seal-labels { display: block; position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0; list-style: none; pointer-events: none; opacity: var(--labels, 0); }
 .seal-labels li { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 2px; white-space: nowrap; font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .seal-labels .mono { font-family: var(--font-hash); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
@@ -448,6 +453,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   /* BROKEN takes its own line on a phone: inline it made entry 3's caption 128 px, and at the tamper's framing the
      captions of entries 3 and 4 stood 4 px apart (build/instruments/r27/npm-check.txt, before). */
   .stage.is-broken .seal-broken::before { content: "\A"; white-space: pre; }
+  /* The wave under entry 3's hash sits close under it, so it clears the back-link's line by the leading (review 18,
+     finding 3: at .3em it came within 1 to 2 px of "prev c7984311"). */
+  .stage.is-broken .seal-labels li[data-seal-label="3"] .mono { text-underline-offset: .1em; }
 }
 
 /* The console arrives as a sheet over the last frame of the seal, so the broken record hands straight to the gate. It
@@ -458,7 +466,11 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
    passes behind the navigation (review 15, finding 1). Its edge throws a short shadow, not a skirt: round 22's 30svh
    gradient erased the seals and left their rims floating (review 12). It is at least a screen tall, or the stage shows beneath a
    short console as it unpins. scripts/check-fit.mjs reads all three figures here. */
-.stage.is-scroll:not(.is-still) + .chapter--gate { border-top: 0; margin-top: -100svh; min-height: 100svh; box-shadow: 0 -1px 0 var(--rule); }
+.stage.is-scroll:not(.is-still) + .chapter--gate { border-top: 0; margin-top: -100svh; min-height: 100svh; }
+/* As the lights go out ahead of the sheet the stage settles into the page's own ground (--lit falls from 1 to 0 between
+   p 0.805 and 0.845), so the sheet rises over the colour it carries and no step shows at its edge. Round 28 took the stage
+   to black, and the sheet's ground stood a hairline and twelve levels above it across the screen (review 18, finding 1). */
+.stage.is-scroll:not(.is-still) .stage-pin::after { content: ""; position: absolute; z-index: 1; inset: 0; pointer-events: none; background: var(--ground); opacity: calc(1 - var(--lit, 1)); }
 .stage.is-scroll:not(.is-still) + .chapter--gate::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 3svh; pointer-events: none; background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / .5)); }
 @media (min-width: 62.01rem) { .chapter--gate .chapter-text { grid-column: 1 / span 4; } }
 .chapter--gate .chapter-text h2 { font-size: clamp(2.25rem, 3.6vw, 3.25rem); }

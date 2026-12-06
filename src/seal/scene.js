@@ -67,9 +67,10 @@ const TURN_CORE = [0.56, 0.606];
 // From round 27 the hub keeps a fine share of the same lathe grain (HUB_GRAIN of the rings' stretch, faded in clear of the
 // numeral between the HUB_CLEAR radii) and sits between the rings' polish and the bevels' satin (HUB_ROUGH): round 25's
 // lapped mirror glared beside the rings and round 26's satin read as putty in a steel ring (reviews 15 and 16, finding 3).
-// Round 28 gives it more of the grain and a little less roughness, since review 17 still read it in the turn as a darker
-// olive disc inside the bright rings (finding 2).
-const HUB_GRAIN = 0.7, HUB_CLEAR = [0.22, 0.34], HUB_ROUGH = 0.32;
+// Round 28 gave it more of the grain and a little less roughness; review 18 still read a step at the inner groove, the hub
+// a darker insert in the turn (finding 2), so from round 29 the hub carries the rings' whole grain and polish and the
+// steel is one surface from the rim to the numeral's clear ring.
+const HUB_GRAIN = 1, HUB_CLEAR = [0.22, 0.34], HUB_ROUGH = 0;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -140,9 +141,12 @@ void main() {`)
     float ring = clamp(length(fromAxis), 0.0, 1.0);
     // From round 25 the heat spreads through the hold: the face turns at temper 0.5, and from there the coloured front
     // runs out from the struck centre to the rim by temper 1 (p 1), so the chain keeps changing while it stands.
-    float front = mix(0.42, 1.06, clamp(temper * 2.0 - 1.0, 0.0, 1.0));
+    // From round 29 the heat comes up with the break, between temper 0.42 and 0.56 (p 0.69 to about 0.71), and over most
+    // of the face at once, where round 28's spot at the centre left the face cold grey under a caption reading BROKEN
+    // (review 18, finding 4); the front still runs on to the rim through the hold.
+    float front = mix(0.8, 1.06, clamp(temper * 2.0 - 1.0, 0.0, 1.0));
     vec3 oxide = mix(temperCore, temperEdge, smoothstep(0.2 * front, 0.8 * front, ring));
-    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, min(1.0, temper * 1.6) * (1.0 - 0.85 * smoothstep(front - 0.32, front, ring)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, smoothstep(0.42, 0.56, temper) * (1.0 - 0.85 * smoothstep(front - 0.32, front, ring)));
   }
 #include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
@@ -460,6 +464,7 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
 // Type and labels follow the same timeline before the scene is live, so a fast scroll never shows stale words.
 export function dom(p, mood) {
   if (!beats) return;
-  for (const k of ['hero', 'b1', 'b1out', 'b2', 'b3', 'labels', 'mat']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
+  for (const k of ['hero', 'b1', 'b1out', 'b2', 'b3', 'labels', 'mat', 'tamper']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
+  beats.style.setProperty('--lit', (mood.lit ?? 1).toFixed(3));
   beats.classList.toggle('is-broken', (mood.tamper ?? 0) >= 0.5);
 }
