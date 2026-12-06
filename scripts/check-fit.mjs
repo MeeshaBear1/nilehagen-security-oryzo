@@ -28,21 +28,27 @@ const R = 1, T = 0.3, LABEL_DROP = 1.18;           // seal radius and thickness;
 const LINE = 13 * 1.55, GAP = 2, LABEL_W = 188;    // css/site.css: .seal-labels li, 13 px at line-height 1.55
 // From round 30 a desk's caption carries a fourth line, the rule its seal answered under (css .seal-rule), and entry 3's
 // money-waits-for-a-person sets it 187.2 px wide at 1440x900 (build/instruments/r30/caps.txt), where round 29's three lines
-// took 130. A phone's caption does not carry it.
+// took 130. From round 34 a phone's caption carries it too, on the line under the entry as a desk's does (review 22,
+// finding 3, and review 23: a phone visitor could not read which rule entry 3 broke anywhere on the stage).
 // A phone's caption is set as a block at line-height 1.3, every line a 13 px line box with no gap between (round 28).
 const LINE_N = 13 * +(process.env.LINE_HEIGHT_NARROW ?? 1.3), GAP_N = 0;
 // From round 28 a phone's caption sets the hash it points back to on a line of its own, as a desk's does (css .seal-prev
-// at max-aspect-ratio 3/4), 11 px mono: measured at 390x844 (build/instruments/r28/caps.txt) at 86 px wide, and 101 for
-// entry 4 once NOT REACHED shows; LABEL_W_NARROW may be set to try another width.
-const LABEL_W_NARROW = +(process.env.LABEL_W_NARROW ?? 86), UNREACHED_W_NARROW = 105; // 104.8 measured at 390x844 from round 31 (build/instruments/r31/caps.txt)
+// at max-aspect-ratio 3/4), 11 px mono. From round 34 each caption's width is its own, measured at 390x844 with the rule
+// set (build/instruments/r34/caps.txt): entry 3's money-waits-for-a-person sets 162 px, and entry 4 runs to 169 once
+// NOT REACHED stands on its line again.
+const W_NARROW = { 1: 122, 2: 86, 3: 162, 4: 116 }, W_NARROW_BROKEN = { 4: 169 };
 // From round 27 two captions on one row stand at least LABEL_APART px apart (review 16: at the tamper's framing a phone's
 // columns stand about 120 px apart, and captions carrying the back-link ran into each other). On a phone BROKEN takes a
-// line of its own, so entry 3 runs to four lines once the chain is broken, as entry 4 does with NOT REACHED.
+// line of its own, so entry 3 runs to four lines once the chain is broken, as entry 4 does with NOT REACHED. From round 34
+// both sit on the entry's line again, on a phone as on a desk, and every caption runs to four lines.
 const LABEL_APART = 8;
 const css = readFileSync(process.env.CSS ?? new URL('../css/site.css', import.meta.url), 'utf8');
-const capW = (n, narrow, broken) => !narrow ? LABEL_W : broken && n === 4 ? Math.max(LABEL_W_NARROW, UNREACHED_W_NARROW) : LABEL_W_NARROW;
+const capW = (n, narrow, broken) => !narrow ? LABEL_W : (broken && W_NARROW_BROKEN[n]) || W_NARROW[n];
 const CLEAR = 20, EDGE = 8;                         // the clearance asked for, and the margin to the viewport's edge
 const fails = [];
+// From round 34 no screen hides the rule a seal answered under: a stylesheet that sets .seal-rule to display none, on any
+// screen, leaves that caption without its rule's name.
+for (const m of css.matchAll(/([^{}]*\.seal-rule[^{}]*)\{([^}]*)\}/g)) if (/display:\s*none/.test(m[2])) fails.push(`css/site.css: ${m[1].trim()} hides the rule's name, so a caption on that screen cannot say which rule its seal answered under`);
 // The console's sheet. css/site.css pulls it up over the pinned stage with a negative margin-top, once for every screen and
 // once more inside the phone's block; with neither it starts where the stage ends, at 600svh. Its top then stands at
 // sheetTop(p) percent of the screen's height (100 before it enters, 0 once it covers the screen).
@@ -78,7 +84,7 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
       const [lx, ly] = px(o.position.clone().addScaledVector(camUp, -LABEL_DROP));
-      const broken = (mood.tamper ?? 0) >= 0.5, lines = (narrow ? 3 : 4) + (broken && narrow && (n === 3 || n === 4) ? 1 : 0); // entry, the rule on a desk, hash, back-link (css .seal-rule, .seal-prev); from round 31 NOT REACHED sits inline with entry 4 as BROKEN does with entry 3, and both take a line of their own on a phone
+      const broken = (mood.tamper ?? 0) >= 0.5, lines = 4; // entry, the rule, hash, back-link (css .seal-rule, .seal-prev); BROKEN and NOT REACHED sit on the entry's line
       return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - capW(n, narrow, broken) / 2, lx + capW(n, narrow, broken) / 2, ly, ly + lines * (narrow ? LINE_N : LINE) + (lines - 1) * (narrow ? GAP_N : GAP)] };
     });
     // From round 25 the camera lifts the chain up and out of the console sheet's way (moods rise and riseN, in svh), so
@@ -180,6 +186,20 @@ const WORDLESS = 45, WHOLE = 0.95;
     const headLag = at === null || head === null ? 0 : (at - head) * 5 * 900;
     if (headLag > LAG) fails.push(`the tamper's heading is readable from p ${head.toFixed(4)}, ${headLag.toFixed(0)} px of scroll before entry 3 turns at p ${at.toFixed(4)}, over the ${LAG} px allowed: the heading stands whole over faint lines and a face that still reads HELD`);
     console.log(`words: the tamper's heading is readable ${headLag.toFixed(1)} px before the turn`);
+    // From round 34 entry 3's copper keeps the same lockstep (review 23, finding 6: it rose over p 0.70 to 0.711, after
+    // the caption read BROKEN and the words stood whole): the shader's heat starts no earlier than the tamper's lines and
+    // is whole by tamper 0.5, and at that moment its front already covers the hub out to the inner groove.
+    const scene = readFileSync(process.env.SCENE ?? new URL('../src/seal/scene.js', import.meta.url), 'utf8');
+    const heat = scene.match(/smoothstep\((0?\.\d+), (0?\.\d+), temper\)/), front = scene.match(/float front = mix\((\d*\.\d+), /);
+    const fade = scene.match(/smoothstep\(front - (\d*\.\d+), front, ring\)/), hub = +(scene.match(/HUB_EDGE = (\d*\.\d+)/)?.[1] ?? NaN);
+    if (!heat || !front || !fade || !(hub > 0)) fails.push('src/seal/scene.js: entry 3\'s heat, its front or the hub\'s edge could not be read');
+    else {
+      const [h0, h1] = [+heat[1], +heat[2]], reach = +front[1] - +fade[1];
+      if (h0 < +k[1] - 1e-9) fails.push(`src/seal/scene.js: entry 3's copper starts at tamper ${h0}, ahead of the tamper's lines at ${k[1]}: the face colours before it turns`);
+      if (h1 > 0.5 + 1e-9) fails.push(`src/seal/scene.js: entry 3's copper is whole only at tamper ${h1}, after the face turns at 0.5 under a caption reading BROKEN`);
+      if (reach < hub - 1e-9) fails.push(`src/seal/scene.js: as the face turns, entry 3's copper is whole only to radius ${reach.toFixed(3)}, inside the hub's edge at ${hub}`);
+      console.log(`words: entry 3's copper comes up over tamper ${h0} to ${h1} and is whole to radius ${reach.toFixed(2)} as the face turns (the hub's edge ${hub})`);
+    }
     console.log(`words: the tamper's body comes in from p ${from?.toFixed(4)}, is readable from p ${readable?.toFixed(4)} (${lag.toFixed(1)} px before the turn) and stands at ${(shown * 100).toFixed(0)} percent when entry 3 turns at p ${at?.toFixed(4)}`);
   }
   console.log(`words: the longest stretch between beats ${longest.toFixed(0)} px of scroll; the chain breaks at p ${flip?.toFixed(4)} with the tamper's words at ${whole === null ? 'n/a' : `${(whole * 100).toFixed(0)} percent`}`);
@@ -338,7 +358,9 @@ const RING_OFF = 0.2;
 // the centre, until the chain's words leave, the side the row grows into (the right SIDE of a desk's screen, the bottom
 // SIDE of a phone's) never stands without a seal at least half inside it for more than HALF_RUN px of scroll; no two captions start within
 // APART of progress; and no caption is whole before its seal stands within DOCK units of its place in the row.
-const HALF_RUN = 200, SIDE = 0.4, APART = 0.005, DOCK = 0.1, ROW = 0.7;
+// Its place is where it stands at ROW, while the chain's words show: from round 34 a phone's columns spread apart as the
+// camera draws back for the tamper (p 0.62 to 0.68), so the rule reads each seal's place before that move.
+const HALF_RUN = 200, SIDE = 0.4, APART = 0.005, DOCK = 0.1, ROW = 0.62;
 for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
   const narrow = layout === 'narrow';
   const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 500);

@@ -77,8 +77,16 @@ const TURN = { 'face steel': 0.45, 'turned steel': 0.7 }; // the face from round
 // Review 22 read a white ring just inside the groove round a flat brown centre (finding 2): round 31 kept round 25's ramp,
 // which lifted the hub's grain from HUB_GRAIN to full strength between radius 0.56 and the groove. From round 33 the
 // grain steps at the groove, where the cut hides the change, and the hub carries HUB_GRAIN out to its edge.
+// Review 23 read round 33's straight brush flip as the seal turned, a bright disc inside darker rings at low tilt and a
+// dull plug once it turned (finding 2). build/review/hub.mjs measured it: the hub sat up to 29 L* off its rings at 6 of
+// 15 poses. Every finish that differs from the rings flips somewhere, since the rings' turned grain shows every
+// direction at once and a single brush shows one; round 34 measured nine (isotropic polished and satin, the straight
+// brush both ways and on the diagonal, a lighter turn) and each set the hub 12 to 33 L* off its rings at some pose. So
+// from round 34 the face is one turned surface from the rim to the axis, as a lathe leaves a faced disc, and its
+// highlight runs as one bar across rings and hub with the axis under the numeral; the hub stays within 4 L* of its rings.
+// HUB_EDGE is now only where the hub ends, for the hub mask (window.__fathom.cutMask = 'hub') and check-fit's copper.
 // scripts/check-maps.mjs fails a ramp inside HUB_EDGE.
-const HUB_GRAIN = 0.6, HUB_EDGE = 0.606, HUB_ROUGH = 0;
+const HUB_EDGE = 0.606;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -152,15 +160,16 @@ void main() {`)
     // From round 29 the heat comes up with the break, between temper 0.42 and 0.56 (p 0.69 to about 0.71), and over most
     // of the face at once, where round 28's spot at the centre left the face cold grey under a caption reading BROKEN
     // (review 18, finding 4); the front still runs on to the rim through the hold.
-    float front = mix(0.8, 1.06, clamp(temper * 2.0 - 1.0, 0.0, 1.0));
+    // From round 34 the heat comes up over the same last pixels of scroll as the tamper's words, tamper 0.4929 to 0.5, and
+    // its front starts at 0.95, so the whole hub is copper as the face turns (review 23, finding 6: the copper rose over
+    // p 0.70 to 0.711, after the caption read BROKEN). scripts/check-fit.mjs reads these numbers.
+    float front = mix(0.95, 1.06, clamp(temper * 2.0 - 1.0, 0.0, 1.0));
     vec3 oxide = mix(temperCore, temperEdge, smoothstep(0.2 * front, 0.8 * front, ring));
-    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, smoothstep(0.42, 0.56, temper) * (1.0 - 0.85 * smoothstep(front - 0.32, front, ring)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, oxide, smoothstep(0.4929, 0.5, temper) * (1.0 - 0.85 * smoothstep(front - 0.32, front, ring)));
   }
 #include <lights_physical_fragment>
 #ifdef USE_ANISOTROPY
   {
-    // The face's own straight grain, along its texture's tangent, before the lathe's circles replace it on the rings.
-    vec3 linT = material.anisotropyT, linB = material.anisotropyB;
     vec3 outward = -vViewPosition - vTurnCentre;
     outward -= vTurnAxis * dot(outward, vTurnAxis);
     vec3 around = cross(vTurnAxis, outward);
@@ -170,14 +179,6 @@ void main() {`)
       material.anisotropyT = around / n;
       material.anisotropyB = cross(normal, material.anisotropyT);
     }
-    // The lathe's circles run on the rings only; inside the inner groove the hub is brushed straight at HUB_GRAIN, one
-    // finish out to the groove with no ramp across it.
-    float turned = step(${HUB_EDGE.toFixed(3)}, length(outward));
-    if (turned < 0.5) { material.anisotropyT = linT; material.anisotropyB = linB; }
-    material.anisotropy *= mix(${HUB_GRAIN.toFixed(2)}, 1.0, turned);
-    // The hub is one steel with the rings, a finer turn under a softer polish (reviews 15 and 16, finding 3).
-    material.roughness = mix(max(material.roughness, ${HUB_ROUGH.toFixed(2)}), material.roughness, turned);
-    material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
   }
 #endif`)
       // In the window's shadow only the room's own light reaches the steel: the sun is gone, and what the polish
@@ -207,11 +208,16 @@ void main() {`)
     outgoingLight += ${SCATTER.toFixed(3)} * diffuseColor.rgb * RECIPROCAL_PI * ((irradiance + iblIrradiance) * occ + keyE * mix(1.0, occ, 0.5));
   }`}
   // The letter check (build/review/letters.mjs) paints the cut red and the steel blue to find them on screen; blue, so
-  // the green mat is never read as steel.
-  if (cutMask > 0.5) outgoingLight = ${fill ? 'vec3(1.0, 0.0, 0.0)' : 'vec3(0.0, 0.0, 1.0)'};
+  // the green mat is never read as steel. The hub check (build/review/hub.mjs, cutMask 2) also paints the face's hub
+  // magenta and its rings cyan, so the hub's lightness can be read against the rings round it.
+  if (cutMask > 0.5) {
+    vec3 r = -vViewPosition - vTurnCentre;
+    r -= vTurnAxis * dot(r, vTurnAxis);
+    outgoingLight = ${fill ? 'vec3(1.0, 0.0, 0.0)' : m.name === 'face steel' ? `cutMask > 1.5 ? (length(r) < ${HUB_EDGE.toFixed(3)} ? vec3(1.0, 0.0, 1.0) : vec3(0.0, 1.0, 1.0)) : vec3(0.0, 0.0, 1.0)` : 'vec3(0.0, 0.0, 1.0)'};
+  }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (fill ? 'seal-steel-oxide-5' : 'seal-steel-scatter-3');
+  m.customProgramCacheKey = () => (fill ? 'seal-steel-oxide-5' : m.name === 'face steel' ? 'seal-face-scatter-1' : 'seal-steel-scatter-3'); // the face's hub mask makes its program its own
   m.needsUpdate = true;
 }
 
@@ -439,7 +445,7 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
   C.toGround.value = g;
   if (ground) scene.background.copy(ground).multiplyScalar(mood.room + (1 - mood.room) * g);
   U.shadeK.value = mood.gobo ?? 0;
-  U.cutMask.value = window.__fathom?.cutMask ? 1 : 0;
+  U.cutMask.value = window.__fathom?.cutMask === 'hub' ? 2 : window.__fathom?.cutMask ? 1 : 0;
   U.shadeY.value = y;
   const s1 = pivots[0];
   if (s1) {

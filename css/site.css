@@ -449,9 +449,11 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .seal-prev { color: var(--ink-2); }
 .stage.is-broken .seal-labels li[data-seal-label="3"] .seal-prev { color: var(--ink-2); text-decoration: none; }
 /* From round 30 a desk's caption names the rule its seal answered under, on the line under the entry, as the face sets
-   it under the verdict: the engraved name runs about 2 px tall at four across (review 19, finding 3). A phone's 2 by 2
-   chain has no room for it: its columns stand about 120 px apart and money-waits-for-a-person sets 158 px wide at 11 px,
-   and the tamper framing leaves about 20 px under the captions. scripts/check-seals.mjs reads the names from the record. */
+   it under the verdict: the engraved name runs about 2 px tall at four across (review 19, finding 3). From round 34 a phone's
+   captions carry it too, under the entry as on a desk (review 23, finding 3): its 2 by 2 chain spreads its columns as the
+   camera draws back for the tamper (media/seal/stage.json, p 0.62 to 0.68), so money-waits-for-a-person, 162 px wide at
+   11 px, clears its neighbour. scripts/check-fit.mjs takes the measured widths and fails a rule that hides the name;
+   scripts/check-seals.mjs reads the names from the record. */
 .seal-rule { color: var(--ink-2); }
 .stage.is-broken .seal-labels li[data-seal-label="3"] .seal-rule { color: var(--ink-2); text-decoration: none; }
 @media (max-aspect-ratio: 3/4) {
@@ -459,11 +461,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
      has room for the back-link's line only at the closer leading (build/instruments/r28/check-fit-*.txt). */
   .seal-labels li { display: block; text-align: center; line-height: 1.3; }
   .seal-labels li > .mono { font-size: .6875rem; }
-  .seal-labels li > .seal-rule { display: none; }
   .seal-labels li > .mono::before { content: "\A"; white-space: pre; }
-  /* BROKEN takes its own line on a phone: inline it made entry 3's caption 128 px, and at the tamper's framing the
-     captions of entries 3 and 4 stood 4 px apart (build/instruments/r27/npm-check.txt, before). */
-  .stage.is-broken .seal-broken::before, .stage.is-broken .seal-unreached::before { content: "\A"; white-space: pre; }
   /* The wave under entry 3's hash sits close under it, so it clears the back-link's line by the leading (review 18,
      finding 3: at .3em it came within 1 to 2 px of "prev c7984311"). */
   .stage.is-broken .seal-labels li[data-seal-label="3"] .mono { text-underline-offset: .1em; }
