@@ -150,6 +150,8 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .btn:hover, .gate-approve:hover, .gate-reject:hover, .gate-actions button:hover { border-color: var(--ink-2); }
 .btn-go, .gate-approve, .gate[data-edited] .gate-actions [data-gate-check] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn-go:hover, .gate-approve:hover, .gate[data-edited] .gate-actions [data-gate-check]:hover { background: #ffc153; border-color: #ffc153; color: var(--accent-ink); }
+/* A review that takes no click, because it is answered or sits past a break, stops looking like the next step (review 12, finding 4). */
+.gate-review button:disabled, .gate-review button:disabled:hover { background: none; border-color: var(--rule); color: var(--ink-2); cursor: not-allowed; }
 
 .gate-record-wrap { overflow-x: auto; padding: 0 var(--s4); }
 .gate-record-wrap:focus-visible { outline-offset: -3px; }
@@ -176,7 +178,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 
 .gate-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); padding: var(--s4) var(--s5) var(--s5); }
 .gate-actions { display: flex; flex-wrap: wrap; gap: var(--s3); }
-.gate-status { flex: 1 1 100%; font-weight: 600; min-height: 1.5em; }
+.gate-status { flex: 1 1 100%; margin: 0; font-weight: 600; min-height: 1.5em; }
 .gate-status[data-tone="fail"] { color: var(--fail); }
 .gate-status[data-tone="ok"] { color: var(--ink); }
 .gate-note { padding: var(--s3) var(--s5); background: var(--ground-2); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lamp); font-size: .875rem; color: var(--ink-2); }
@@ -381,11 +383,12 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .beat-still figcaption { font-size: .875rem; color: var(--ink-2); }
 
 .stage.is-scroll:not(.is-still) { height: 600svh; }
-/* The scene is a background layer: it holds no words and takes no input. The beats ride their own pinned layer, which is empty until the first beat. */
+/* The scene is a background layer: it holds no words and takes no input. The beats ride their own pinned layer, which is empty until the first beat.
+   The layer is whole whenever any beat shows at all and gone when none does; each beat fades itself, once. */
 .stage.is-scroll:not(.is-still) .stage-pin { position: sticky; z-index: 0; top: 0; height: 100svh; overflow: clip; pointer-events: none; }
 .stage.is-scroll:not(.is-still) .stage-title { opacity: var(--hero, 1); }
 .stage.is-scroll:not(.is-still) .stage-title { translate: 0 calc(-50% - (1 - var(--hero, 1)) * 6svh); }
-.stage.is-scroll:not(.is-still) .stage-beats { position: sticky; z-index: 1; top: 0; height: 100svh; margin: -100svh 0 0; padding: 0; max-width: none; pointer-events: none; display: block; opacity: max(var(--b1, 0), var(--b2, 0), var(--b3, 0)); }
+.stage.is-scroll:not(.is-still) .stage-beats { position: sticky; z-index: 1; top: 0; height: 100svh; margin: -100svh 0 0; padding: 0; max-width: none; pointer-events: none; display: block; opacity: min(1, calc(max(var(--b1, 0), var(--b2, 0), var(--b3, 0)) * 1000)); }
 .stage.is-scroll:not(.is-still) .beat { position: absolute; inset: 0; padding: 6.5rem var(--gutter) var(--s7); align-content: center; opacity: var(--b, 0); translate: 0 calc((1 - var(--b, 0)) * 3svh); }
 .stage.is-scroll:not(.is-still) .beat-still { display: none; }
 .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] { --b: var(--b1); }
@@ -411,10 +414,14 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 /* The console arrives as a sheet over the last frame of the seal, so the broken record hands straight to the gate. It
    also sits over the drifting daylight (z-index 5), so the record's dark fills never take the band. */
 .chapter--gate { position: relative; z-index: 6; }
-/* Round 22: the sheet starts to rise 15svh sooner, where the chain had stood still while the camera crept (review 11,
-   finding 3), and its top edge is a fall into the ground 30svh deep, so the seals go down into the dark ahead of the
-   sheet and no straight edge crosses them (finding 4). */
-.stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -70svh; border-top: 0; }
+/* The sheet's top edge is a fall into the ground 30svh deep with no border. The seals' light goes down from p 0.845 to
+   0.9 (the key, rim, room, environment and fill moods in media/seal/stage.json), and the sheet rises 45svh before the
+   stage ends (35svh on a phone, below), the latest the fall can come and still meet every seal at a tenth of its light
+   or less, so no lit rim is left above the fall (review 12, finding 4). scripts/check-fit.mjs holds that. At 90svh the
+   fall met the seals at p 0.90 with their light at 40 percent and left four crescents
+   (build/instruments/r23/p90-sheet-at-90svh.png). The light going down and the fall rising are what move through the
+   span review 12 found near static (finding 3). */
+.stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -45svh; border-top: 0; }
 .stage.is-scroll:not(.is-still) + .chapter--gate::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 30svh; pointer-events: none; background: linear-gradient(to bottom, rgb(0 9 12 / 0), rgb(0 9 12 / .55) 45%, var(--ground)); }
 @media (min-width: 62.01rem) { .chapter--gate .chapter-text { grid-column: 1 / span 4; } }
 .chapter--gate .chapter-text h2 { font-size: clamp(2.25rem, 3.6vw, 3.25rem); }
@@ -426,6 +433,14 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .stage-title { top: 6rem; translate: none; font-size: clamp(2.25rem, 10.4vw, 3.25rem); max-width: 9em; }
   .stage.is-scroll:not(.is-still) .stage-title { translate: 0 calc((1 - var(--hero, 1)) * -4svh); }
   .stage.is-scroll:not(.is-still) .beat { align-content: space-between; padding-top: 5.5rem; padding-bottom: var(--s6); }
+  /* The first two beats share the top of a phone's screen, so as the turn's headline leaves it rises 20svh (--b1out, a
+     mood that climbs as b1 falls at p 0.44 to 0.465) while its body fades where it stands at the foot of the screen, and
+     the chain's words come up from 4svh low: the two headlines never print
+     over each other (review 12, finding 3), and scripts/check-fit.mjs keeps every seal clear of both as they move. */
+  .stage.is-scroll:not(.is-still) .beat[data-beat="turn"] h2 { translate: 0 calc(var(--b1out, 0) * -20svh); }
+  .stage.is-scroll:not(.is-still) .beat[data-beat="chain"] { translate: 0 calc((1 - var(--b2, 0)) * 4svh); }
+  /* On a phone the second row of seals stands lower, so the sheet rises later there and its fall meets them dark. */
+  .stage.is-scroll:not(.is-still) + .chapter--gate { margin-top: -35svh; }
   .beat-body p { font-size: 1.0625rem; }
 }
 
@@ -446,7 +461,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 /* Seal 4's label says it was never reached once entry 3 breaks. */
 .seal-unreached { display: none; color: var(--ink-2); font-weight: 600; }
 .stage.is-broken .seal-unreached { display: block; }
-.stage.is-broken .seal-labels li[data-seal-label="4"] > :not(.seal-unreached) { opacity: .5; }
+.stage.is-broken .seal-labels li[data-seal-label="4"] { color: var(--ink-2); }
 
 /* A phone reads the record as three-line entries, so four of them and the check's answer share one screen (review 4):
    the number down the left; the time and the answer; the agent and its action; the hash and the signature, with the
@@ -478,7 +493,7 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .gate-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding: var(--s3); border-top: 1px solid var(--rule); }
   .gate-actions [data-gate-check] { grid-column: 1 / -1; }
   .gate-actions button { padding: 0 var(--s1); font-size: .8125rem; }
-  .gate-foot > .more { order: 1; padding: 0 var(--s4) var(--s4); }
+  .gate-status { order: 1; padding: 0 var(--s4) var(--s4); }
   .gate-actions { order: 2; }
   .gate-record caption .gate-signed { float: none; display: block; margin-top: var(--s1); }
   .gate-record tr[data-broken] { border-color: var(--fail); background: color-mix(in srgb, var(--fail) 16%, var(--ground)); }

@@ -7,7 +7,17 @@
 // Second, no seal crosses the words beside it. Over the whole scroll, on both layouts, while a beat's words show at all
 // (its opacity over 0.05), every seal's outline keeps at least WORDS_CLEAR pixels from every line of those words, the
 // lines as build/review/lines.mjs measured them on the served page (scripts/beat-lines.json) and moved by the beat's
-// own translate as it fades. Review 6 saw seal 1 pass through the chain's words on a phone (frame #32).
+// own translate as it fades. Review 6 saw seal 1 pass through the chain's words on a phone (frame #32). From round 23 the phone's first two beats
+// travel further (css/site.css, the max-aspect-ratio 3/4 block): the turn's headline rises 20svh as it leaves, on the
+// b1out mood (its lines in the top half of the phone's screen; its body stands at the foot and fades in place), and the
+// chain's words come up from 4svh low, so the model below moves them the same way. b1out must climb exactly as b1
+// falls, or the words would rise while still whole.
+// Third, from round 23, no lit seal meets the sheet's fall (review 12, finding 4: four rim crescents above the fall at
+// p 0.95). The sheet's top stands at 600svh less its margin-top in css/site.css, its fall reaches 30svh above that, and
+// progress is scroll over 500svh, so the fall's top sits at 570 - margin - 500p svh from the top of the screen. Any seal
+// whose outline reaches below it must have its key light at FALL_DARK of its strength at p 0.8, while the broken chain
+// stands lit, or less.
+//   CSS=<file> reads another stylesheet, so a sheet that rises too soon can be shown failing.
 //   MANIFEST=<file> node scripts/check-fit.mjs checks another manifest, so a failing one can be shown failing;
 //   LINES=<file> swaps the measured lines the same way, so a stale measure can be shown failing.
 import { readFileSync } from 'node:fs';
@@ -81,6 +91,10 @@ for (const beat of Object.keys(BEAT_KEY)) {
   const text = m ? m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : null;
   if (text !== lines.text[beat]) fails.push(`the ${beat} beat's words changed since they were measured; run node build/review/lines.mjs <url>`);
 }
+for (let p = 0; p <= 1.0001; p += 0.0025) {
+  const m = moodAt(manifest.mood, p), want = p < 0.3 ? 0 : 1 - (m.b1 ?? 0);
+  if (Math.abs((m.b1out ?? 0) - want) > 0.001) { fails.push(`p ${p.toFixed(4)}: b1out reads ${(m.b1out ?? 0).toFixed(3)} where the turn's words have faded to ${(m.b1 ?? 0).toFixed(3)}`); break; }
+}
 // A seal's outline on screen: the convex hull of both faces' rims, projected.
 const hull = (pts) => {
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -115,9 +129,13 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
       }
       const poly = hull(pts);
       for (const [beat, k] of shown) {
-        const b = mood[k], dy = (1 - b) * 0.03 * H; // css/site.css: a beat rides 3svh low as it fades
+        // css/site.css: a beat rides 3svh low as it fades; on a phone the turn's words also rise 14svh as the chain's come
+        // in, and the chain's come up from 12svh low.
+        const b = mood[k], dy = !narrow || beat === 'tamper' ? (1 - b) * 0.03 * H
+          : beat === 'turn' ? (1 - b) * 0.03 * H : (1 - b) * 0.04 * H;
         for (const [l, t, r, bt] of lines[layout][k]) {
-          const gap = gapTo(poly, [l, t + dy, r, bt + dy]);
+          const lift = narrow && beat === 'turn' && t < H / 2 ? (mood.b1out ?? 0) * 0.2 * H : 0;
+          const gap = gapTo(poly, [l, t + dy - lift, r, bt + dy - lift]);
           if (gap < worst) { worst = gap; at = `${layout} p ${p.toFixed(4)}: seal ${n} to the ${beat} words (shown ${b.toFixed(2)})`; }
           if (gap < WORDS_CLEAR) fails.push(`${layout} p ${p.toFixed(4)}: seal ${n} ${gap < 0 ? 'crosses' : `sits ${gap.toFixed(1)} px from`} the ${beat} words (shown ${b.toFixed(2)}), under the ${WORDS_CLEAR} px asked for`);
         }
@@ -126,5 +144,35 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
   }
   console.log(`${layout}: nearest seal to any shown words ${worst < 0 ? 'crossing' : `${worst.toFixed(1)} px`} (${at})`);
 }
+// The fall. css/site.css carries the sheet's margin-top once for every screen and once more inside the phone's block.
+const FALL_DARK = 0.1;
+const css = readFileSync(process.env.CSS ?? new URL('../css/site.css', import.meta.url), 'utf8');
+const margins = [...css.matchAll(/\+ \.chapter--gate \{ margin-top: -(\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
+if (!margins.length) fails.push('css/site.css: no margin-top found on the sheet after the stage');
+const lit0 = moodAt(manifest.mood, 0.8).key; // the broken chain's light, before it goes down
+for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
+  const narrow = layout === 'narrow', margin = narrow ? margins[1] ?? margins[0] : margins[0];
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 500);
+  cam.up.set(...manifest.up);
+  let first = null;
+  for (let p = 0.8; p <= 1.0001; p += 0.0025) {
+    const fall = (570 - margin - 500 * p) / 100 * H, lit = moodAt(manifest.mood, p).key / lit0;
+    const c = cameraAt(pick(manifest.camera, narrow), p);
+    cam.position.set(...c.pos); cam.fov = c.fov; cam.lookAt(...c.target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    for (const n of [1, 2, 3, 4]) {
+      const tr = trackAt(pick(manifest.tracks[`seal-${n}-pivot`], narrow), p);
+      const o = new THREE.Object3D(); o.position.set(...tr.pos); o.rotation.set(...tr.rot.map((d) => d * Math.PI / 180)); o.updateMatrixWorld();
+      let y0 = Infinity, y1 = -Infinity;
+      for (let i = 0; i < 360; i += 6) for (const y of [-T / 2, T / 2]) {
+        const q = new THREE.Vector3(R * Math.sin(i * Math.PI / 180), y, R * Math.cos(i * Math.PI / 180)).applyMatrix4(o.matrixWorld).project(cam);
+        const sy = (1 - q.y) / 2 * H; y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+      }
+      if (y0 >= H || y1 <= fall) continue;
+      if (first === null) first = `p ${p.toFixed(4)}, seal ${n} at ${(lit * 100).toFixed(0)} percent of its light`;
+      if (lit > FALL_DARK) fails.push(`${layout} p ${p.toFixed(4)}: the sheet's fall (top at ${fall.toFixed(0)} px, margin -${margin}svh) meets seal ${n} (${y0.toFixed(0)}..${y1.toFixed(0)} px) at ${(lit * 100).toFixed(0)} percent of its light`);
+    }
+  }
+  console.log(`${layout}: the sheet's fall (margin -${margin}svh) first meets a seal at ${first ?? 'no point before p 1'}`);
+}
 if (fails.length) { for (const f of [...new Set(fails)].slice(0, 40)) console.error('FAIL', f); process.exit(1); }
-console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim, and every seal at least ${WORDS_CLEAR} px from the words beside it`);
+console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim, every seal at least ${WORDS_CLEAR} px from the words beside it, and no seal meets the sheet's fall above ${FALL_DARK * 100} percent of its light`);

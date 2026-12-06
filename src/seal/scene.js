@@ -444,6 +444,6 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
 // Type and labels follow the same timeline before the scene is live, so a fast scroll never shows stale words.
 export function dom(p, mood) {
   if (!beats) return;
-  for (const k of ['hero', 'b1', 'b2', 'b3', 'labels', 'mat']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
+  for (const k of ['hero', 'b1', 'b1out', 'b2', 'b3', 'labels', 'mat']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
   beats.classList.toggle('is-broken', (mood.tamper ?? 0) >= 0.5);
 }

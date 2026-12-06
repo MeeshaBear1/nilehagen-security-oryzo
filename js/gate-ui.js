@@ -29,6 +29,10 @@ export async function mountGate(root) {
   let signer = await makeSigner();
   let ledger = new Ledger(signer);
   const edited = new Set();
+  // The entry whose verdict is on screen, and the first entry the last check found broken (0 while the chain holds).
+  // A held entry past the break can no longer be approved or rejected: its answer would be signed onto a broken chain.
+  let shown = 0;
+  let brokenAt = 0;
   algOut.textContent = signer.alg;
   // Each cell carries its column's name from the header row, so a phone can show a row as a labelled card.
   const heads = [...root.querySelectorAll('[data-gate-record] thead th')].map((th) => th.textContent.trim());
@@ -68,15 +72,14 @@ export async function mountGate(root) {
     }
   }
 
-  // The status sits under About this record; anything the reader's own action produces opens it, so a check's verdict
-  // is never folded away.
-  function say(text, tone = 'info', show = true) {
+  // The status line stands in the open under the buttons, so its first instruction and every check's answer show.
+  function say(text, tone = 'info') {
     status.dataset.tone = tone;
     status.textContent = text;
-    if (show) status.closest('details')?.setAttribute('open', '');
   }
 
   function showVerdict(request, v, entry) {
+    shown = entry.seq;
     verdict.replaceChildren();
     verdict.dataset.decision = v.decision;
     verdict.append(
@@ -97,6 +100,7 @@ export async function mountGate(root) {
       };
       yes.addEventListener('click', () => answer(true));
       no.addEventListener('click', () => answer(false));
+      if (brokenAt && entry.seq > brokenAt) yes.disabled = no.disabled = true;
       row.append(yes, no);
       verdict.append(row);
     }
@@ -125,6 +129,7 @@ export async function mountGate(root) {
 
   $(root, '[data-gate-check]').addEventListener('click', async () => {
     const broken = await ledger.verify();
+    brokenAt = broken ? broken.seq : 0;
     body.querySelectorAll('tr').forEach((tr) => { delete tr.dataset.broken; delete tr.dataset.unreached; });
     if (!ledger.entries.length) return say('The record is empty. Send a request through the gate first.');
     if (!broken) return say(`Every link holds: ${ledger.entries.length} entries, signed with ${signer.alg} in this browser.`, 'ok');
@@ -136,7 +141,10 @@ export async function mountGate(root) {
     const rest = last > broken.seq
       ? ` The check stops there, so ${last === broken.seq + 1 ? `entry ${last} is` : `entries ${broken.seq + 1} to ${last} are`} not reached.`
       : '';
-    say(`Broken at entry ${broken.seq}: ${broken.reason}.${rest}`, 'fail');
+    const waiting = shown > broken.seq ? [...verdict.querySelectorAll('.gate-review button:not(:disabled)')] : [];
+    waiting.forEach((b) => { b.disabled = true; });
+    const held = waiting.length ? ` Entry ${shown} sits past the break, so it cannot be approved until Start Over restores the record.` : '';
+    say(`Broken at entry ${broken.seq}: ${broken.reason}.${rest}${held}`, 'fail');
   });
 
   $(root, '[data-gate-download]').addEventListener('click', async () => {
@@ -162,6 +170,7 @@ export async function mountGate(root) {
     signer = await makeSigner();
     ledger = new Ledger(signer);
     edited.clear();
+    brokenAt = 0;
     delete root.dataset.edited;
     list.querySelectorAll('button[data-key]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
     algOut.textContent = signer.alg;
@@ -171,5 +180,5 @@ export async function mountGate(root) {
 
   root.dataset.live = 'true';
   await seed();
-  say('Pick a request, or rewrite entry 3 as the seals showed it and check the record.', 'info', false);
+  say('Pick a request, or rewrite entry 3 as the seals showed it and check the record.');
 }
