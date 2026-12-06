@@ -37,5 +37,12 @@ else if (band && +band[1] < edge) fails.push(`src/seal/scene.js: the hub's grain
 const core = +(scene.match(/const AXIS_CORE = ([\d.]+);/)?.[1] ?? NaN);
 if (!(core >= 0.08 && core <= 0.14)) fails.push(`src/seal/scene.js: AXIS_CORE is ${core}, outside 0.08 to 0.14, so the turned highlight ${core < 0.08 || !(core > 0) ? 'pinches to a point at the axis' : 'dulls the centre'}`);
 else if (!/float keep = r2 \/ \(r2 \+ \$\{\(AXIS_CORE \*\* 2\)/.test(scene)) fails.push('src/seal/scene.js: AXIS_CORE is set and the shader never fades the stretch by it');
+// From round 37 the fine engraving fades toward the steel where its strokes fall under a pixel: the hash rings broke into
+// dark ticks on the chain (review 26, finding 3). Measured per CSS pixel, the fade starts no lower than 0.008 of the
+// radius, so the first screen (about 0.0078) and the close-up (0.003) keep their cuts, and is whole by 0.02, where the
+// rings' letters stand under 4 px.
+const lod = scene.match(/FINE_LOD = \[([\d.]+), ([\d.]+)\]/), fineMax = +(scene.match(/FINE_MAX = ([\d.]+)/)?.[1] ?? NaN);
+if (!lod || +lod[1] < 0.008 || +lod[2] > 0.02 || +lod[1] >= +lod[2]) fails.push(`src/seal/scene.js: FINE_LOD is ${lod ? `${lod[1]} to ${lod[2]}` : 'unset'}, so the fine engraving ${lod ? 'fades on the close-up or stays whole on the chain' : 'breaks into dark ticks wherever a pixel spans its strokes'}`);
+else if (!(fineMax > 0 && fineMax < 1) || !/smoothstep\(\$\{FINE_LOD\[0\]/.test(scene)) fails.push('src/seal/scene.js: FINE_LOD is set and the oxide never fades by it, or fades all the way to bare steel');
 if (fails.length) { for (const x of fails) console.error('FAIL', x); process.exit(1); }
-console.log(`PASS ${files.length} seal files: one lossless texture each, and the turned steel reads its roughness from it; the hub keeps one finish inside radius ${edge}, and the grain's pole a rounded tip of radius ${core}`);
+console.log(`PASS ${files.length} seal files: one lossless texture each, and the turned steel reads its roughness from it; the hub keeps one finish inside radius ${edge}, and the grain's pole a rounded tip of radius ${core}; the fine engraving fades from ${lod[1]} to ${lod[2]} of the radius a pixel`);

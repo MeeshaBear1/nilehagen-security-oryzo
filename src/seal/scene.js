@@ -95,6 +95,15 @@ const HUB_EDGE = 0.606;
 // point beside the numeral's stem, at 0.16 the centre dulls, and at 0.1 they meet in a rounded tip behind the stem.
 const AXIS_CORE = 0.1;
 
+// The fine engraving (both hash rings with SHA-256 and PREV, from radius FINE_R out, and the rule's name below the
+// verdict, past FINE_Z on the face) is set 0.05 to 0.074 of the radius tall. Where one CSS pixel spans more of the face
+// than FINE_LOD[0] (the square root of its area, in seal units) those letters stand under 8 px and break into dark
+// ticks, as on the chain (review 26, finding 3), so the oxide there fades toward the steel's own tone, by up to
+// FINE_MAX at FINE_LOD[1], where they stand 4 px tall: what the eye averages over cut and steel, with the captions
+// carrying the words. Measured in CSS pixels, so a 3x phone fades what a person cannot read, not what the GPU cannot
+// draw. letters.mjs reads a faded stroke as steel. Seal units are the glTF's: the face lies in x and z, Blender's -y is z.
+const FINE_R = 0.62, FINE_Z = 0.415, FINE_LOD = [0.009, 0.018], FINE_MAX = 0.75;
+
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
 // would mirror the room). The turned steel round it scatters part of the light that falls on it through its tool marks,
@@ -130,8 +139,9 @@ function patch(THREE, m) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.uniforms.temper = m.userData.temper ?? NO_TEMPER;
-    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vShadeWorld;\nvarying vec3 vTurnAxis;\nvarying vec3 vTurnCentre;\nvoid main() {')
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vShadeWorld;\nvarying vec3 vTurnAxis;\nvarying vec3 vTurnCentre;\nvarying vec3 vSealLocal;\nvoid main() {')
       .replace('#include <project_vertex>', `#include <project_vertex>
+vSealLocal = transformed;
 vShadeWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vTurnAxis = normalize(mat3(modelViewMatrix) * vec3(0.0, 1.0, 0.0));
 vTurnCentre = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;`);
@@ -142,12 +152,15 @@ uniform float shadeY;
 uniform float matBounce;
 uniform vec3 matTint;
 uniform float cutMask;
+uniform float sealDpr;
+float fineLod = 0.0;
 uniform float temper;
 uniform vec3 temperCore;
 uniform vec3 temperEdge;
 varying vec3 vShadeWorld;
 varying vec3 vTurnAxis;
 varying vec3 vTurnCentre;
+varying vec3 vSealLocal;
 // 0 in the sun, 1 in the window's shadow, for this point traced back to the mat along the sun's direction.
 float plateShade() {
   vec2 g = vShadeWorld.xz - shadeSun.xz * ((vShadeWorld.y - shadeY) / max(shadeSun.y, 0.05));
@@ -196,6 +209,18 @@ void main() {`)
     material.alphaT = mix(pow2(material.roughness), 1.0, pow2(material.anisotropy));
   }
 #endif`)
+      // The fine engraving fades toward the steel where its strokes fall under a pixel (FINE_LOD above).
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+${fill ? `  {
+    float rr = length(vSealLocal.xz);
+    float fine = max(step(${FINE_R.toFixed(3)}, rr), step(${FINE_Z.toFixed(3)}, vSealLocal.z) * step(rr, ${HUB_EDGE.toFixed(3)}));
+    float px = sqrt(length(cross(dFdx(vSealLocal), dFdy(vSealLocal)))) * sealDpr;
+    float lod = fine * ${FINE_MAX.toFixed(2)} * smoothstep(${FINE_LOD[0].toFixed(4)}, ${FINE_LOD[1].toFixed(4)}, px);
+    fineLod = lod;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.565, 0.575), lod);
+    metalnessFactor = mix(metalnessFactor, 1.0, lod);
+    roughnessFactor = mix(roughnessFactor, 0.35, lod);
+  }` : ''}`)
       // In the window's shadow only the room's own light reaches the steel: the sun is gone, and what the polish
       // reflects is the dim side of the room. While the desk light is on, what the steel reflects below the horizon is
       // the green mat; the tint goes with the light and with the lift, so nothing green is left in the dark room.
@@ -228,11 +253,11 @@ void main() {`)
   if (cutMask > 0.5) {
     vec3 r = -vViewPosition - vTurnCentre;
     r -= vTurnAxis * dot(r, vTurnAxis);
-    outgoingLight = ${fill ? 'vec3(1.0, 0.0, 0.0)' : m.name === 'face steel' ? `cutMask > 1.5 ? (length(r) < ${HUB_EDGE.toFixed(3)} ? vec3(1.0, 0.0, 1.0) : vec3(0.0, 1.0, 1.0)) : vec3(0.0, 0.0, 1.0)` : 'vec3(0.0, 0.0, 1.0)'};
+    outgoingLight = ${fill ? `fineLod > ${(FINE_MAX / 2).toFixed(3)} ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)` : m.name === 'face steel' ? `cutMask > 1.5 ? (length(r) < ${HUB_EDGE.toFixed(3)} ? vec3(1.0, 0.0, 1.0) : vec3(0.0, 1.0, 1.0)) : vec3(0.0, 0.0, 1.0)` : 'vec3(0.0, 0.0, 1.0)'};
   }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (fill ? 'seal-steel-oxide-5' : m.name === 'face steel' ? 'seal-face-scatter-1' : 'seal-steel-scatter-3'); // the face's hub mask makes its program its own
+  m.customProgramCacheKey = () => (fill ? 'seal-steel-oxide-6' : m.name === 'face steel' ? 'seal-face-scatter-1' : 'seal-steel-scatter-3'); // the face's hub mask makes its program its own
   m.needsUpdate = true;
 }
 
@@ -242,7 +267,7 @@ export function loaded({ THREE, scene, renderer, manifest }, slot, o) {
     U = {
       shadeK: { value: 1 }, shadeLine: { value: new THREE.Vector4(SHADE.nx, SHADE.nz, SHADE.c, SHADE.pen) },
       shadeSun: { value: new THREE.Vector3(0, 1, 0) }, shadeY: { value: 0 },
-      matBounce: { value: 1 }, cutMask: { value: 0 }, matTint: { value: new THREE.Vector3(...BOUNCE) },
+      matBounce: { value: 1 }, cutMask: { value: 0 }, sealDpr: { value: 1 }, matTint: { value: new THREE.Vector3(...BOUNCE) },
       temperCore: { value: new THREE.Vector3() }, temperEdge: { value: new THREE.Vector3() },
     };
     const k = manifest.key, d = new THREE.Vector3(...k.pos).sub(new THREE.Vector3(...k.target)).normalize();
@@ -460,6 +485,7 @@ export function frame({ THREE, scene, camera, renderer, p = 0, mood, narrow = fa
   C.toGround.value = g;
   if (ground) scene.background.copy(ground).multiplyScalar(mood.room + (1 - mood.room) * g);
   U.shadeK.value = mood.gobo ?? 0;
+  U.sealDpr.value = renderer.getPixelRatio();
   U.cutMask.value = window.__fathom?.cutMask === 'hub' ? 2 : window.__fathom?.cutMask ? 1 : 0;
   U.shadeY.value = y;
   const s1 = pivots[0];
