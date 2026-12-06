@@ -444,8 +444,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 /* Each caption carries the hash its seal points back to, so the chain's link reads at four across, where the engraved
    PREV ring is too small to read (review 15, finding 4). From round 28 a phone sets it as a desk does, on a line of its
    own under the hash, a step smaller, from the chain's beat through the tamper's (review 17, finding 3: round 27 set it
-   beside the hash, so it had to stand down once the camera drew back and the tamper hold showed no link).
-   scripts/check-fit.mjs counts the lines and the width on both. */
+   beside the hash, so it had to stand down once the camera drew back and the tamper hold showed no link). From round 35
+   a phone sets it beside the hash again, through the whole stage, since the rule's name took the line (see the phone's
+   block below). scripts/check-fit.mjs counts the lines and the width on both. */
 .seal-prev { color: var(--ink-2); }
 .stage.is-broken .seal-labels li[data-seal-label="3"] .seal-prev { color: var(--ink-2); text-decoration: none; }
 /* From round 30 a desk's caption names the rule its seal answered under, on the line under the entry, as the face sets
@@ -462,6 +463,11 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
   .seal-labels li { display: block; text-align: center; line-height: 1.3; }
   .seal-labels li > .mono { font-size: .6875rem; }
   .seal-labels li > .mono::before { content: "\A"; white-space: pre; }
+  /* From round 35 the back-link shares the hash's line, so a phone's caption runs to three lines and the 2 by 2 chain
+     leaves a clear band between its rows and above the screen's foot (review 24, finding 3: the fourth line set row 1's
+     captions close over seals 3 and 4 and row 2's within 17 px of the bottom edge). The pair reads as the link itself,
+     this entry's hash beside the one it points back to. */
+  .seal-labels li > .seal-prev::before { content: "\00a0\00a0"; }
   /* The wave under entry 3's hash sits close under it, so it clears the back-link's line by the leading (review 18,
      finding 3: at .3em it came within 1 to 2 px of "prev c7984311"). */
   .stage.is-broken .seal-labels li[data-seal-label="3"] .mono { text-underline-offset: .1em; }

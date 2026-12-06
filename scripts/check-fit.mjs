@@ -36,15 +36,25 @@ const LINE_N = 13 * +(process.env.LINE_HEIGHT_NARROW ?? 1.3), GAP_N = 0;
 // at max-aspect-ratio 3/4), 11 px mono. From round 34 each caption's width is its own, measured at 390x844 with the rule
 // set (build/instruments/r34/caps.txt): entry 3's money-waits-for-a-person sets 162 px, and entry 4 runs to 169 once
 // NOT REACHED stands on its line again.
-const W_NARROW = { 1: 122, 2: 86, 3: 162, 4: 116 }, W_NARROW_BROKEN = { 4: 169 };
+// From round 35 a phone sets the back-link on the hash's line (css .seal-prev::before, a gap in place of a line break),
+// so its caption runs to three lines, and the hash line sets 155 px (build/instruments/r35/caps.txt).
+const W_NARROW = { 1: 155, 2: 155, 3: 162, 4: 155 }, W_NARROW_BROKEN = { 4: 169 };
 // From round 27 two captions on one row stand at least LABEL_APART px apart (review 16: at the tamper's framing a phone's
 // columns stand about 120 px apart, and captions carrying the back-link ran into each other). On a phone BROKEN takes a
 // line of its own, so entry 3 runs to four lines once the chain is broken, as entry 4 does with NOT REACHED. From round 34
 // both sit on the entry's line again, on a phone as on a desk, and every caption runs to four lines.
 const LABEL_APART = 8;
 const css = readFileSync(process.env.CSS ?? new URL('../css/site.css', import.meta.url), 'utf8');
+const PREV_INLINE = /\.seal-prev::before \{ content: "\\00a0/.test(css);
+const capLines = (narrow) => (narrow && PREV_INLINE ? 3 : 4);
 const capW = (n, narrow, broken) => !narrow ? LABEL_W : (broken && W_NARROW_BROKEN[n]) || W_NARROW[n];
 const CLEAR = 20, EDGE = 8;                         // the clearance asked for, and the margin to the viewport's edge
+// From round 35 a phone asks more of its captions (review 24, finding 3: at p 0.565 to 0.617 entry 1's back-link stood
+// 39 px over seal 3's rim and read as lying on it, seals 3 and 4 flew in under captions already showing, and the second
+// row's captions stood 14 px off the bottom edge and read as clipped). A phone caption keeps CLEAR_N px from any other
+// seal's rim, over twice the 13 px between a caption and its own seal, so each caption reads as its own seal's; and its
+// foot stands FOOT_N px above the bottom of the screen, clear of the 34 px a phone keeps for its home indicator.
+const CLEAR_N = +(process.env.CLEAR_N ?? 32), FOOT_N = +(process.env.FOOT_N ?? 40);
 const fails = [];
 // From round 34 no screen hides the rule a seal answered under: a stylesheet that sets .seal-rule to display none, on any
 // screen, leaves that caption without its rule's name.
@@ -84,7 +94,7 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
       const [lx, ly] = px(o.position.clone().addScaledVector(camUp, -LABEL_DROP));
-      const broken = (mood.tamper ?? 0) >= 0.5, lines = 4; // entry, the rule, hash, back-link (css .seal-rule, .seal-prev); BROKEN and NOT REACHED sit on the entry's line
+      const broken = (mood.tamper ?? 0) >= 0.5, lines = capLines(narrow); // entry, the rule, hash, back-link (css .seal-rule, .seal-prev); BROKEN and NOT REACHED sit on the entry's line
       return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - capW(n, narrow, broken) / 2, lx + capW(n, narrow, broken) / 2, ly, ly + lines * (narrow ? LINE_N : LINE) + (lines - 1) * (narrow ? GAP_N : GAP)] };
     });
     // From round 25 the camera lifts the chain up and out of the console sheet's way (moods rise and riseN, in svh), so
@@ -96,7 +106,7 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
       const [x0, x1, y0, y1] = s.box;
       if (x0 < EDGE || x1 > W - EDGE || (!lifting && y0 < EDGE) || y1 > H - EDGE) fails.push(`${layout} p ${p.toFixed(3)}: seal ${s.n} leaves the frame (${x0.toFixed(0)}..${x1.toFixed(0)} x ${y0.toFixed(0)}..${y1.toFixed(0)})`);
       const [lx0, lx1, ly0, ly1] = s.label;
-      if (ly1 > H - EDGE) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n} runs off the bottom of the frame`);
+      if (ly1 > H - (narrow ? FOOT_N : EDGE)) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n}'s foot stands at ${ly1.toFixed(0)} px, ${(H - ly1).toFixed(0)} px off the bottom of the frame, under the ${narrow ? FOOT_N : EDGE} asked for`);
       // From round 30 a caption is gone before the sheet's edge reaches it (review 16 saw the sheet cut the captions).
       const sheetY = H * sheetTop(p, narrow) / 100;
       if (ly1 > sheetY) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n} still shows with its foot at ${ly1.toFixed(0)} px, under the console's sheet, whose edge stands at ${sheetY.toFixed(0)} px`);
@@ -107,7 +117,8 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         // Clear space between the label and the other seal, above or below it.
         const gap = oy0 >= ly0 ? oy0 - ly1 : ly0 - oy1;
         if (gap < worst) { worst = gap; at = `${layout} p ${p.toFixed(3)}: label ${s.n} to seal ${o.n}`; }
-        if (gap < CLEAR) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n} sits ${gap.toFixed(1)} px from seal ${o.n}'s rim, under the ${CLEAR} px asked for`);
+        const need = narrow ? CLEAR_N : CLEAR;
+        if (gap < need) fails.push(`${layout} p ${p.toFixed(3)}: label ${s.n} sits ${gap.toFixed(1)} px from seal ${o.n}'s rim, under the ${need} px asked for`);
       }
     }
     const shown = seals.filter((s) => s.on);
@@ -399,5 +410,5 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
   });
   console.log(`${layout}: the ${half} stands empty at most ${longest.toFixed(0)} px of scroll while the chain forms; captions start at ${at.join(', ')}`);
 }
-if (fails.length) { for (const f of [...new Set(fails)].slice(0, 40)) console.error('FAIL', f); process.exit(1); }
-console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim, every seal at least ${WORDS_CLEAR} px from the words beside it, the sheet covers the stage before it unpins, no frame stands empty, the chain fills its frame as it forms and each caption arrives with its own seal`);
+if (fails.length) { const all = [...new Set(fails)]; const max = +(process.env.FAIL_MAX ?? 40); for (const f of all.slice(0, max)) console.error('FAIL', f); if (all.length > max) console.error(`FAIL and ${all.length - max} more, ${all.length} in all`); process.exit(1); }
+console.log(`PASS the chain fits: every seal in frame, every label at least ${CLEAR} px from another seal's rim (${CLEAR_N} on a phone, its foot ${FOOT_N} px above the bottom), every seal at least ${WORDS_CLEAR} px from the words beside it, the sheet covers the stage before it unpins, no frame stands empty, the chain fills its frame as it forms and each caption arrives with its own seal`);
