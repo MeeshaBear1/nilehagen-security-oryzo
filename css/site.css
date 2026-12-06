@@ -80,9 +80,10 @@ p { margin: 0; max-width: 62ch; text-wrap: pretty; hyphens: manual; }
 /* Item 5: a shade sits behind the top bar from the first screen on, so the links hold 4.5:1 over the mat's bright grid and
    no line reads through them once the page scrolls; under the console it is a band. */
 body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; height: 6.5rem; pointer-events: none; background: linear-gradient(180deg, rgb(0 9 12 / .88) 0, rgb(0 9 12 / .62) 45%, rgb(0 9 12 / 0) 100%); }
-/* From round 27 the band's foot is a feather, not a line (review 16, finding 1): the band stands solid behind the links and
-   fades over its last 1.75rem, so a heading scrolling under it thins out instead of being cut along a razor edge. */
-.is-banded body::before { height: calc(var(--s4) * 2 + 4.5rem); background: color-mix(in srgb, var(--ground-2) 94%, transparent); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 1.75rem), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 1.75rem), transparent); }
+/* From round 27 the band's foot is a feather, not a line (review 16, finding 1). From round 28 the band is colour alone:
+   it stands at 94 percent behind the links and falls away over its last 3.25rem, with no blur, since round 27's blur
+   ended in a seam of its own about 56 px down that cut the text passing under it (review 17, finding 1). */
+.is-banded body::before { height: calc(var(--s4) * 2 + 6rem); background: linear-gradient(180deg, color-mix(in srgb, var(--ground-2) 94%, transparent) 0, color-mix(in srgb, var(--ground-2) 94%, transparent) calc(100% - 3.25rem), color-mix(in srgb, var(--ground-2) 42%, transparent) calc(100% - 1.6rem), color-mix(in srgb, var(--ground-2) 0%, transparent) 100%); }
 @media (prefers-reduced-motion: no-preference) { body::before { transition: opacity .3s var(--ease-out), height .3s var(--ease-out); } }
 /* The window's light on its own clock, below the seal. The broken cloud that crosses the seal's window crosses the page
    too: soft bands of daylight drift over the chapters from the upper left, one band every --sky-period, and where a
@@ -219,6 +220,9 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .diagram .ring { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 7; transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: no-preference) { .diagram .ring { animation: ring 6s linear infinite; } }
 @keyframes ring { to { transform: rotate(360deg); } }
+/* The pulse js/main.js runs along each connector, seen only once the connector has drawn. */
+.diagram .pulse { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; opacity: calc((var(--draw, 0) - .95) * 20); }
+@media (forced-colors: active) { .diagram .pulse { display: none; } }
 
 .tiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--s5); row-gap: var(--s5); border-top: 2px dotted var(--rule); padding-top: var(--s5); margin: 0; }
 .tile { margin: 0; display: grid; gap: var(--s2); align-content: start; }
@@ -429,25 +433,21 @@ body::before { content: ""; position: fixed; z-index: 29; inset: 0 0 auto; heigh
 .seal-broken { display: none; }
 .stage.is-broken .seal-broken { display: inline; }
 /* Each caption carries the hash its seal points back to, so the chain's link reads at four across, where the engraved
-   PREV ring is too small to read (review 15, finding 4). A phone's two rows have no room for a third line under the top
-   row, so from round 27 a phone's caption sets the back-link on the hash's own line, a step smaller (review 16, finding
-   4). scripts/check-fit.mjs counts the line on a desk and the width on a phone. */
+   PREV ring is too small to read (review 15, finding 4). From round 28 a phone sets it as a desk does, on a line of its
+   own under the hash, a step smaller, from the chain's beat through the tamper's (review 17, finding 3: round 27 set it
+   beside the hash, so it had to stand down once the camera drew back and the tamper hold showed no link).
+   scripts/check-fit.mjs counts the lines and the width on both. */
 .seal-prev { color: var(--ink-2); }
 .stage.is-broken .seal-labels li[data-seal-label="3"] .seal-prev { color: var(--ink-2); text-decoration: none; }
 @media (max-aspect-ratio: 3/4) {
-  .seal-labels li { display: block; text-align: center; }
+  /* Set close, as a label is: four lines at 1.3 take 68 px where the body's 1.55 took 81, and the phone's tamper framing
+     has room for the back-link's line only at the closer leading (build/instruments/r28/check-fit-*.txt). */
+  .seal-labels li { display: block; text-align: center; line-height: 1.3; }
   .seal-labels li > .mono { font-size: .6875rem; }
-  .seal-labels li > .mono:not(.seal-prev)::before { content: "\A"; white-space: pre; }
+  .seal-labels li > .mono::before { content: "\A"; white-space: pre; }
   /* BROKEN takes its own line on a phone: inline it made entry 3's caption 128 px, and at the tamper's framing the
      captions of entries 3 and 4 stood 4 px apart (build/instruments/r27/npm-check.txt, before). */
   .stage.is-broken .seal-broken::before { content: "\A"; white-space: pre; }
-  /* The word gives way to an arrow on the screen and stays for a screen reader: the phone's clearances hold a 130 px
-     caption, and "prev" would make it 148 (build/instruments/r27/check-fit-caption-150.txt). */
-  .seal-labels .seal-prev::before { content: "\2190\00a0" / ""; }
-  .seal-prev-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* The back-link belongs to the chain's beat; as its words leave, the camera draws back for the tamper and a phone's
-     columns close to about 120 px, where two captions carrying it would run into each other. */
-  .stage:not(.is-chain) .seal-labels .seal-prev { display: none; }
 }
 
 /* The console arrives as a sheet over the last frame of the seal, so the broken record hands straight to the gate. It

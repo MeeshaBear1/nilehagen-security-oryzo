@@ -25,19 +25,18 @@ import { cameraAt, trackAt, moodAt, pick } from '../src/fathom/stage.js';
 const manifest = JSON.parse(readFileSync(process.env.MANIFEST ?? new URL('../media/seal/stage.json', import.meta.url)));
 const R = 1, T = 0.3, LABEL_DROP = 1.18;           // seal radius and thickness; scene.js hangs each label 1.18 units below
 const LINE = 13 * 1.55, GAP = 2, LABEL_W = 130;    // css/site.css: .seal-labels li, 13 px at line-height 1.55
-// From round 27 a phone's caption sets its hash and the hash it points back to on one line, 11 px mono, measured at 125 px with an arrow for the word prev
-// wide (css .seal-labels at max-aspect-ratio 3/4); LABEL_W_NARROW may be set to try another width.
-const LABEL_W_NARROW = +(process.env.LABEL_W_NARROW ?? 130);
-const css = readFileSync(process.env.CSS ?? new URL('../css/site.css', import.meta.url), 'utf8');
+// A phone's caption is set as a block at line-height 1.3, every line a 13 px line box with no gap between (round 28).
+const LINE_N = 13 * +(process.env.LINE_HEIGHT_NARROW ?? 1.3), GAP_N = 0;
+// From round 28 a phone's caption sets the hash it points back to on a line of its own, as a desk's does (css .seal-prev
+// at max-aspect-ratio 3/4), 11 px mono: measured at 390x844 (build/instruments/r28/caps.txt) at 86 px wide, and 101 for
+// entry 4 once NOT REACHED shows; LABEL_W_NARROW may be set to try another width.
+const LABEL_W_NARROW = +(process.env.LABEL_W_NARROW ?? 86), UNREACHED_W_NARROW = 101;
 // From round 27 two captions on one row stand at least LABEL_APART px apart (review 16: at the tamper's framing a phone's
-// columns stand about 120 px apart, and captions carrying the back-link ran into each other). Once the chain's words have
-// left (mood b2 at 0) a phone's caption may let the back-link stand down (css .stage:not(.is-chain) .seal-prev), and then
-// it is as wide as its own lines, measured at 390x844 (r27/caps2): 61 to 64 px, and 101 for entry 4 with NOT REACHED.
-// BROKEN takes a line of its own there, so entry 3 runs to three lines once the chain is broken.
-const LABEL_APART = 8, BARE_W_NARROW = 66;
-const prevStandsDown = /\.stage:not\(\.is-chain\) \.seal-labels \.seal-prev \{ display: none; \}/.test(css);
-const capW = (n, narrow, broken, chain) => !narrow ? LABEL_W : chain || !prevStandsDown ? LABEL_W_NARROW
-  : broken && n === 4 ? 101 : BARE_W_NARROW;
+// columns stand about 120 px apart, and captions carrying the back-link ran into each other). On a phone BROKEN takes a
+// line of its own, so entry 3 runs to four lines once the chain is broken, as entry 4 does with NOT REACHED.
+const LABEL_APART = 8;
+const css = readFileSync(process.env.CSS ?? new URL('../css/site.css', import.meta.url), 'utf8');
+const capW = (n, narrow, broken) => !narrow ? LABEL_W : broken && n === 4 ? Math.max(LABEL_W_NARROW, UNREACHED_W_NARROW) : LABEL_W_NARROW;
 const CLEAR = 20, EDGE = 8;                         // the clearance asked for, and the margin to the viewport's edge
 const fails = [];
 
@@ -69,8 +68,8 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
         x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
       }
       const [lx, ly] = px(o.position.clone().addScaledVector(camUp, -LABEL_DROP));
-      const chain = (mood.b2 ?? 0) > 0, broken = (mood.tamper ?? 0) >= 0.5, lines = (broken && (n === 4 || n === 3 && narrow) ? 3 : 2) + (narrow ? 0 : 1); // a desk's captions add the back-link (css .seal-prev)
-      return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - capW(n, narrow, broken, chain) / 2, lx + capW(n, narrow, broken, chain) / 2, ly, ly + lines * LINE + (lines - 1) * GAP] };
+      const broken = (mood.tamper ?? 0) >= 0.5, lines = 3 + (broken && (n === 4 || n === 3 && narrow) ? 1 : 0); // entry, hash, back-link (css .seal-prev)
+      return { n, on: labelOn(n, p, narrow), box: [x0, x1, y0, y1], label: [lx - capW(n, narrow, broken) / 2, lx + capW(n, narrow, broken) / 2, ly, ly + lines * (narrow ? LINE_N : LINE) + (lines - 1) * (narrow ? GAP_N : GAP)] };
     });
     // From round 25 the camera lifts the chain up and out of the console sheet's way (moods rise and riseN, in svh), so
     // once the lift has begun a seal may leave through the top of the frame, under the navigation's band.
@@ -115,6 +114,25 @@ for (const beat of Object.keys(BEAT_KEY)) {
 for (let p = 0; p <= 1.0001; p += 0.0025) {
   const m = moodAt(manifest.mood, p), want = p < 0.3 ? 0 : 1 - (m.b1 ?? 0);
   if (Math.abs((m.b1out ?? 0) - want) > 0.001) { fails.push(`p ${p.toFixed(4)}: b1out reads ${(m.b1out ?? 0).toFixed(3)} where the turn's words have faded to ${(m.b1 ?? 0).toFixed(3)}`); break; }
+}
+// The handoff. From round 28 (review 17, finding 4: the chain's words left by p 0.645 and the tamper's arrived from 0.69,
+// about 225 px of scroll with no words on the stage) one beat's words hand straight to the next: once the first beat has
+// shown, no stretch of more than WORDLESS px of scroll (at 900 px a screen, the run being five screens) passes with no
+// beat above SHOWN before another arrives; and the chain breaks (tamper at 0.5) only once the tamper's words are whole,
+// so entry 3 never flips under a heading still fading in.
+const WORDLESS = 45, WHOLE = 0.95;
+{
+  let seen = false, run = 0, longest = 0, longAt = null, flip = null;
+  for (let p = 0; p <= 1.0001; p += 0.0025) {
+    const m = moodAt(manifest.mood, p);
+    if (flip === null && (m.tamper ?? 0) >= 0.5) flip = p;
+    if (Object.values(BEAT_KEY).some((k) => (m[k] ?? 0) > SHOWN)) { if (run > longest) { longest = run; longAt = p; } seen = true; run = 0; }
+    else if (seen) run += 0.0025 * 5 * 900;
+  }
+  if (longest > WORDLESS) fails.push(`the stage shows no words for ${longest.toFixed(0)} px of scroll before p ${longAt.toFixed(4)}, over the ${WORDLESS} px allowed between beats`);
+  const whole = flip === null ? null : moodAt(manifest.mood, flip).b3 ?? 0;
+  if (whole !== null && whole < WHOLE) fails.push(`the chain breaks at p ${flip.toFixed(4)} with the tamper's words at ${(whole * 100).toFixed(0)} percent, under the ${WHOLE * 100} asked for`);
+  console.log(`words: the longest stretch between beats ${longest.toFixed(0)} px of scroll; the chain breaks at p ${flip?.toFixed(4)} with the tamper's words at ${whole === null ? 'n/a' : `${(whole * 100).toFixed(0)} percent`}`);
 }
 // A seal's outline on screen: the convex hull of both faces' rims, projected.
 const hull = (pts) => {
@@ -184,14 +202,16 @@ for (const [layout, W, H] of [['wide', 1440, 900], ['narrow', 390, 844]]) {
 // From round 27 the stage may go dark once the sheet has entered (review 16, finding 1: the sheet's edge cut across
 // lit seals at p 0.9 and asked for the stage to fade ahead of it), so a frame is empty when the seals are under half
 // their light and the sheet shows on under ENTERED of the screen: review 13's black frames had no sheet on screen at all.
-const EMPTY = 0.5, ENTERED = 0.1, FALL_MAX = 4;
+// From round 28 the stage is wholly dark once the sheet covers DARK_BY of the screen (review 17, finding 1: at a tenth of
+// their light the seals still showed against the black, and the sheet's edge cut faint crescents across them at p 0.9).
+const EMPTY = 0.5, ENTERED = 0.1, FALL_MAX = 4, DARK_BY = 0.25, DARK = 0.01;
 const margins = [...css.matchAll(/\+ \.chapter--gate \{[^}]*margin-top: -(\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
 const fallRule = css.match(/\+ \.chapter--gate::before \{[^}]*height: (\d+(?:\.\d+)?)svh/);
 const fallH = fallRule ? +fallRule[1] : 0;
 // The sheet is at least as tall as the stretch of stage it lies over, or the stage shows beneath it: round 26's sheet was
 // about 785 px tall at 1440x900 after a break, and the captions stood under the console as the stage unpinned.
 const heights = [...css.matchAll(/\+ \.chapter--gate \{[^}]*min-height: (\d+(?:\.\d+)?)svh/g)].map((m) => +m[1]);
-const lit0 = moodAt(manifest.mood, 0.75).key; // the broken chain's light, while it stands (round 27: held from 0.70 to 0.785)
+const lit0 = moodAt(manifest.mood, 0.75).key; // the broken chain's light, while it stands (round 28: held from 0.70 to 0.805)
 if (fallH > FALL_MAX) fails.push(`css/site.css: the sheet's fall is ${fallH}svh deep, over the ${FALL_MAX}svh shadow asked for; a deeper skirt erases the seals and leaves their rims floating (review 12)`);
 for (const layout of ['wide', 'narrow']) {
   const narrow = layout === 'narrow', margin = (narrow ? margins[1] ?? margins[0] : margins[0]) ?? 0;
@@ -200,6 +220,7 @@ for (const layout of ['wide', 'narrow']) {
     const top = 600 - margin - 500 * p, lit = moodAt(manifest.mood, p).key / lit0;
     const cover = Math.min(1, Math.max(0, (100 - top) / 100));
     if (emptiest === null || Math.max(lit, cover) < emptiest.v) emptiest = { v: Math.max(lit, cover), at: `p ${p.toFixed(4)}, seals at ${(lit * 100).toFixed(0)} percent, sheet over ${(cover * 100).toFixed(0)} percent` };
+    if (cover >= DARK_BY && lit > DARK) fails.push(`${layout} p ${p.toFixed(4)}: the seals keep ${(lit * 100).toFixed(0)} percent of their light with the sheet over ${(cover * 100).toFixed(0)} percent of the screen, so its edge cuts across lit rims`);
     if (lit < EMPTY && cover < ENTERED) fails.push(`${layout} p ${p.toFixed(4)}: the screen stands empty, the seals at ${(lit * 100).toFixed(0)} percent of their light and the sheet over ${(cover * 100).toFixed(0)} percent of the screen`);
   }
   // At p 1 the stage unpins and scrolls away; whatever the sheet does not cover then passes behind the navigation.

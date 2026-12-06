@@ -67,7 +67,9 @@ const TURN_CORE = [0.56, 0.606];
 // From round 27 the hub keeps a fine share of the same lathe grain (HUB_GRAIN of the rings' stretch, faded in clear of the
 // numeral between the HUB_CLEAR radii) and sits between the rings' polish and the bevels' satin (HUB_ROUGH): round 25's
 // lapped mirror glared beside the rings and round 26's satin read as putty in a steel ring (reviews 15 and 16, finding 3).
-const HUB_GRAIN = 0.4, HUB_CLEAR = [0.22, 0.34], HUB_ROUGH = 0.36;
+// Round 28 gives it more of the grain and a little less roughness, since review 17 still read it in the turn as a darker
+// olive disc inside the bright rings (finding 2).
+const HUB_GRAIN = 0.7, HUB_CLEAR = [0.22, 0.34], HUB_ROUGH = 0.32;
 
 // The cut is a laser's dark oxide: a near-black, rough film with no metal left at its surface, so it reflects as a dull
 // dielectric (FILL: colour, roughness, and a sheen that never passes that share even at a grazing angle, where bare metal
@@ -460,6 +462,4 @@ export function dom(p, mood) {
   if (!beats) return;
   for (const k of ['hero', 'b1', 'b1out', 'b2', 'b3', 'labels', 'mat']) beats.style.setProperty(`--${k}`, (mood[k] ?? 0).toFixed(3));
   beats.classList.toggle('is-broken', (mood.tamper ?? 0) >= 0.5);
-  // The chain's own beat is on screen: a phone's captions carry the back-link only while it is (css .seal-prev).
-  beats.classList.toggle('is-chain', (mood.b2 ?? 0) > 0);
 }

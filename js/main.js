@@ -148,7 +148,10 @@ if (!reduce) {
   const arm = () => document.fonts.ready.then(() => {
     const io = new IntersectionObserver((entries) => {
       for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); reveal(en.target); }
-    }, { rootMargin: '0px 0px -12% 0px' });
+    // From round 28 a heading starts to rise a tenth of a screen before it enters, so its lines are up by the time the
+    // reader meets them; round 27 waited until it stood 12 percent inside, and the strips caught a blank heading over
+    // body copy already on screen (review 17, finding 1).
+    }, { rootMargin: '0px 0px 10% 0px' });
     targets.forEach((t) => { split(t); io.observe(t); });
   });
   arm();
@@ -199,6 +202,19 @@ if (!reduce) {
   document.documentElement.classList.add('is-drawn');
   const draw = () => { for (const f of figs) { const r = f.getBoundingClientRect(); f.style.setProperty('--draw', Math.min(1, Math.max(0, (innerHeight - r.top) / (innerHeight * 0.75))).toFixed(3)); } };
   addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true }); draw();
+  // From round 28 a short pulse runs along each connector in the direction the record flows, on its own clock, and shows
+  // once its line has drawn (review 17, finding 5: the chapters read as 88 to 90 percent still across four seconds). The
+  // document's ruled lines and the dashed links keep still; a reader who asks for less motion never reaches this block.
+  $$('.diagram path.line:not([stroke-dasharray])').filter((p) => p.getAttribute('d').split('M').length === 2).forEach((p, i) => {
+    // A dash of D units in a gap of the line's length plus D, so it enters from before the line's start and leaves past
+    // its end; then it rests for the last 30 percent of its period. It travels at 120 units a second, and no faster
+    // than its own length in 1.6 s on the shortest connectors.
+    const D = 24, q = p.cloneNode(), len = p.getTotalLength(), travel = Math.max(1600, (len + 2 * D) / 0.12);
+    q.setAttribute('class', 'pulse'); q.removeAttribute('pathLength'); q.setAttribute('aria-hidden', 'true');
+    q.style.strokeDasharray = `${D} ${(len + D).toFixed(1)}`;
+    p.after(q);
+    q.animate([{ strokeDashoffset: len + 3 * D }, { strokeDashoffset: 2 * D, offset: 0.7 }, { strokeDashoffset: 2 * D }], { duration: travel / 0.7, delay: i * 500, iterations: Infinity });
+  });
 
 }
 if (!reduce) {
